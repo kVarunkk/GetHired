@@ -3,6 +3,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { SWRConfig } from "swr";
 import { getSetupChecklistAction, type SetupState } from "@/app/actions/onboarding/get-setup-checklist";
+import { agentPromptHref, ONBOARDING_PROMPT } from "@/helpers/agent/prompt-draft";
 import SetupChecklist, { SetupSidebarRow } from "./SetupChecklist";
 
 const flag = vi.hoisted(() => ({ on: true }));
@@ -32,26 +33,27 @@ beforeEach(() => {
 
 describe("SetupChecklist (OB-REQ-070)", () => {
   it.each([
-    [state(), "1 of 3", "Upload your resume"],
-    [state({ resume: true }), "2 of 3", "Continue setup"],
-    [state({ resume: true, details: true }), "3 of 3", "Continue setup"],
+    [state(), "1 of 3", "Set up with AI"],
+    [state({ resume: true }), "2 of 3", "Continue with AI"],
+    [state({ resume: true, details: true }), "3 of 3", "Continue with AI"],
   ])("counts the account as done: %o", async (value, count, action) => {
     vi.mocked(getSetupChecklistAction).mockResolvedValue(value);
     show(<SetupChecklist />);
 
     expect(await screen.findByText(count)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: action })).toHaveAttribute("href", "/get-started");
+    expect(screen.getByRole("link", { name: action })).toHaveAttribute("href", agentPromptHref(ONBOARDING_PROMPT));
+    expect(screen.getByRole("link", { name: "Fill in the form" })).toHaveAttribute("href", "/get-started");
   });
 
   it("promises credits only to someone eligible", async () => {
     show(<SetupChecklist />);
-    expect(await screen.findByText("matched jobs + 5 credits")).toBeInTheDocument();
+    expect(await screen.findByText("Get 5 free AI credits")).toBeInTheDocument();
   });
 
   it("leaves the credits out otherwise", async () => {
     vi.mocked(getSetupChecklistAction).mockResolvedValue(state({ bonus: false }));
     show(<SetupChecklist />);
-    expect(await screen.findByText("matched jobs")).toBeInTheDocument();
+    expect(await screen.findByText("unlocks matched jobs")).toBeInTheDocument();
     expect(screen.queryByText(/credits/)).not.toBeInTheDocument();
   });
 
@@ -62,7 +64,7 @@ describe("SetupChecklist (OB-REQ-070)", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Upload your resume" }));
 
     expect(onStart).toHaveBeenCalled();
-    expect(screen.queryByRole("link")).not.toBeInTheDocument();
+    expect(screen.getAllByRole("link")).toEqual([screen.getByRole("link", { name: "Fill in the form" })]);
   });
 
   it.each([
@@ -87,9 +89,11 @@ describe("SetupSidebarRow (OB-REQ-071)", () => {
   it("shows the progress and opens the checklist", async () => {
     show(<SetupSidebarRow open pathname="/jobs" />);
 
-    await userEvent.click(await screen.findByRole("button", { name: "Get set up · 1 of 3" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Get set up · 1 of 3, +5 free credits" }));
 
-    expect(screen.getByRole("link", { name: "Upload your resume" })).toBeInTheDocument();
+    const start = screen.getByRole("link", { name: "Set up with AI" });
+    await userEvent.click(start);
+    expect(start).not.toBeInTheDocument();
   });
 
   it("is hidden once there's nothing to show", async () => {

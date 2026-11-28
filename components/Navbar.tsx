@@ -37,7 +37,7 @@ import { useOpenOutreachCount } from "./outreach/useOpenOutreachCount";
 import useSWR from "swr";
 import { Button } from "./ui/button";
 import ClaudeIcon from "./icons/ClaudeIcon";
-import { SetupSidebarRow } from "./onboarding/SetupChecklist";
+import { SetupMenuLink, SetupSidebarRow } from "./onboarding/SetupChecklist";
 
 /** The MCP setup guide, linked from every signed-in sidebar (both roles). */
 const MCP_HREF = "/mcp";
@@ -583,6 +583,7 @@ const NavbarSheet = ({
               </ModifiedLink>
             );
           })}
+          {signedIn && !isCompanyUser && <SetupMenuLink onFollow={() => setOpen(false)} />}
           {signedIn && (
             <Link
               href={MCP_HREF}

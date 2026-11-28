@@ -29,6 +29,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import React from "react";
+import SetupRewardMenuItem from "./onboarding/SetupRewardMenuItem";
 import MenuTrigger from "@/helpers/profile-dropdown/MenuTrigger";
 import { fetcher, PROFILE_API_KEY } from "@/utils/utils";
 import useSWR from "swr";
@@ -131,6 +132,9 @@ export default function ProfileDropdown({
             )}
           </DropdownMenuItem>
         )}
+
+        {/* Mounted only while the menu is open, so it asks only then. */}
+        {!isCompanyUser && data?.profile && !data.profile.filled && <SetupRewardMenuItem />}
 
         <DropdownMenuItem asChild>
           <Link

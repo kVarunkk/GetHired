@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Circle, CircleCheck } from "lucide-react";
+import { Circle, CircleCheck, Sparkles } from "lucide-react";
 import type { SetupState } from "@/app/actions/onboarding/get-setup-checklist";
 import SidebarLabel from "@/components/SidebarLabel";
 import { SIDEBAR_ROW } from "@/components/sidebar-row";
@@ -10,6 +10,8 @@ import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { ONBOARDING_BONUS_CREDITS } from "@/helpers/user/onboarding-config";
 import { cn } from "@/utils/utils";
+import { AGENT_SETUP_HREF, saveSetupPrompt } from "./agent-setup-link";
+import { CreditRewardBadge, CreditRewardCallout } from "./CreditReward";
 import { useSetupChecklist } from "./use-setup-checklist";
 
 const TOTAL = 3;
@@ -21,19 +23,24 @@ function itemsOf(state: SetupState) {
   return [
     { label: "Create your account", done: true, hint: null },
     { label: "Add your resume", done: state.resume, hint: "fills in your details" },
-    {
-      label: "Confirm what you want",
-      done: state.details,
-      hint: state.bonus ? `matched jobs + ${ONBOARDING_BONUS_CREDITS} credits` : "matched jobs",
-    },
+    { label: "Confirm what you want", done: state.details, hint: "unlocks matched jobs" },
   ];
 }
 
 /**
- * The title, the three items and the way on. With `onStart` the action stays
- * where it is (the agent, OB-REQ-072); without it, it goes to the form.
+ * The title, the three items and the way on: the agent first, the form second.
+ * With `onStart` the main action stays where it is (the agent's own page);
+ * without it, it opens the agent. `onFollow` runs when either link is used.
  */
-export function SetupSteps({ state, onStart }: { state: SetupState; onStart?: () => void }) {
+export function SetupSteps({
+  state,
+  onStart,
+  onFollow,
+}: {
+  state: SetupState;
+  onStart?: () => void;
+  onFollow?: () => void;
+}) {
   const action = state.resume ? "Continue setup" : "Upload your resume";
   return (
     <div className="flex flex-col gap-3">
@@ -43,6 +50,7 @@ export function SetupSteps({ state, onStart }: { state: SetupState; onStart?: ()
           {doneCount(state)} of {TOTAL}
         </span>
       </div>
+      {state.bonus && <CreditRewardCallout />}
       <ul className="flex flex-col gap-2 text-sm">
         {itemsOf(state).map((item) => (
           <li key={item.label} className="flex items-start gap-2">
@@ -59,15 +67,33 @@ export function SetupSteps({ state, onStart }: { state: SetupState; onStart?: ()
           </li>
         ))}
       </ul>
-      {onStart ? (
-        <Button type="button" size="sm" variant="brand" className="self-start" onClick={onStart}>
-          {action}
-        </Button>
-      ) : (
-        <Button asChild size="sm" variant="brand" className="self-start">
-          <Link href="/get-started">{action}</Link>
-        </Button>
-      )}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        {onStart ? (
+          <Button type="button" size="sm" variant="brand" onClick={onStart}>
+            {action}
+          </Button>
+        ) : (
+          <Button asChild size="sm" variant="brand">
+            <Link
+              href={AGENT_SETUP_HREF}
+              onClick={() => {
+                saveSetupPrompt();
+                onFollow?.();
+              }}
+            >
+              <Sparkles className="h-4 w-4" />
+              {state.resume ? "Continue with AI" : "Set up with AI"}
+            </Link>
+          </Button>
+        )}
+        <Link
+          href="/get-started"
+          onClick={onFollow}
+          className="text-sm text-muted-foreground underline underline-offset-4"
+        >
+          Fill in the form
+        </Link>
+      </div>
     </div>
   );
 }
@@ -102,25 +128,56 @@ function ProgressRing({ done }: { done: number }) {
   );
 }
 
+/** The phone menu's link to setup, with the reward while it can be earned. */
+export function SetupMenuLink({ onFollow }: { onFollow: () => void }) {
+  const { data } = useSetupChecklist();
+  if (!data) return null;
+  return (
+    <Link
+      href={AGENT_SETUP_HREF}
+      onClick={() => {
+        saveSetupPrompt();
+        onFollow();
+      }}
+      className="flex w-full flex-wrap items-center gap-2 p-2 underline-offset-2 hover:underline"
+    >
+      Finish setup
+      {data.bonus && <CreditRewardBadge />}
+    </Link>
+  );
+}
+
 /** The sidebar's compact row, which opens the checklist (OB-REQ-071). */
 export function SetupSidebarRow({ open, pathname }: { open: boolean; pathname: string | null }) {
   const { data, mutate } = useSetupChecklist();
+  // Controlled, because following a link on /agent doesn't change the path.
+  const [listOpen, setListOpen] = useState(false);
   // The sidebar stays mounted across pages, so it asks again on each one.
   useEffect(() => {
+    setListOpen(false);
     void mutate();
   }, [pathname, mutate]);
   if (!data) return null;
   const label = `Get set up · ${doneCount(data)} of ${TOTAL}`;
+  const name = data.bonus ? `${label}, +${ONBOARDING_BONUS_CREDITS} free credits` : label;
   return (
-    <Popover key={pathname}>
+    <Popover open={listOpen} onOpenChange={setListOpen}>
       <PopoverTrigger asChild>
-        <button type="button" className={SIDEBAR_ROW} aria-label={label} title={label}>
-          <ProgressRing done={doneCount(data)} />
-          <SidebarLabel open={open}>{label}</SidebarLabel>
+        <button type="button" className={SIDEBAR_ROW} aria-label={name} title={name}>
+          <span className="relative shrink-0">
+            <ProgressRing done={doneCount(data)} />
+            {data.bonus && !open && (
+              <span aria-hidden className="absolute -right-1 -top-1 h-2 w-2 rounded-full bg-brand" />
+            )}
+          </span>
+          {/* The open sidebar is narrow, so the badge takes the count's room. */}
+          <SidebarLabel open={open} trailing={data.bonus && open && <CreditRewardBadge short className="ml-1" />}>
+            {data.bonus && open ? "Get set up" : label}
+          </SidebarLabel>
         </button>
       </PopoverTrigger>
       <PopoverContent side="right" align="end">
-        <SetupSteps state={data} />
+        <SetupSteps state={data} onFollow={() => setListOpen(false)} />
       </PopoverContent>
     </Popover>
   );

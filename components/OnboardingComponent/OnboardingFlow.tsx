@@ -19,6 +19,7 @@ import {
 } from "@/helpers/agent/prompt-draft";
 import type { OnboardingClaimPrefill } from "@/helpers/candidates/claim-prefill-form";
 import { APPLICANT_HOME } from "@/helpers/user/home-path";
+import { CreditRewardCallout } from "@/components/onboarding/CreditReward";
 import { refreshSetupProgress } from "@/components/onboarding/refresh-setup-progress";
 import { ONBOARDING_BONUS_CREDITS, PROFILE_UPDATE_OFFERS_ENABLED } from "@/helpers/user/onboarding-config";
 import type { OnboardingState } from "@/helpers/user/onboarding-draft";
@@ -398,6 +399,8 @@ export default function OnboardingFlow(props: Props) {
           </>
         }
       />
+      {offersBonus && !onboarded && <CreditRewardCallout className="max-w-2xl" />}
+
       <div className="flex max-w-2xl flex-col gap-3 rounded-xl border p-4 sm:flex-row sm:items-center sm:justify-between">
         <p className="text-sm text-muted-foreground">
           {onboarded

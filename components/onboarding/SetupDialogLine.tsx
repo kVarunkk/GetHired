@@ -1,6 +1,8 @@
 "use client";
 
 import Link from "next/link";
+import { AGENT_SETUP_HREF, saveSetupPrompt } from "./agent-setup-link";
+import { CreditRewardBadge } from "./CreditReward";
 import { useSetupChecklist } from "./use-setup-checklist";
 
 /**
@@ -14,16 +16,17 @@ export default function SetupDialogLine({ onFollow }: { onFollow: () => void }) 
     <p className="text-sm text-muted-foreground">
       Want matched jobs?{" "}
       <Link
-        href="/get-started"
+        href={AGENT_SETUP_HREF}
         onClick={(e) => {
           e.stopPropagation();
+          saveSetupPrompt();
           onFollow();
         }}
         className="font-medium text-foreground underline underline-offset-4"
       >
         Finish setting up your profile
       </Link>
-      .
+      .{data.bonus && <CreditRewardBadge className="ml-2" />}
     </p>
   );
 }

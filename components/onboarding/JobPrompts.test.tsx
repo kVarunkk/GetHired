@@ -21,7 +21,7 @@ describe("JobSetupCard (OB-REQ-081)", () => {
       "href",
       "/get-started?returnTo=%2Fjobs%2Fj1",
     );
-    expect(screen.getByText(/Finish and get 5 credits/)).toBeInTheDocument();
+    expect(screen.getByText("+5 free credits")).toBeInTheDocument();
   });
 
   it("promises no credits otherwise, and never a match score", () => {
@@ -35,7 +35,10 @@ describe("JobSetupCard (OB-REQ-081)", () => {
 describe("SetupDialogLine (OB-REQ-082)", () => {
   it("links to setup for someone who isn't onboarded", () => {
     render(<SetupDialogLine onFollow={() => {}} />);
-    expect(screen.getByRole("link", { name: "Finish setting up your profile" })).toHaveAttribute("href", "/get-started");
+    expect(screen.getByRole("link", { name: "Finish setting up your profile" })).toHaveAttribute(
+      "href",
+      agentPromptHref(ONBOARDING_PROMPT),
+    );
   });
 
   it("is nothing otherwise", () => {
@@ -54,7 +57,7 @@ describe("ProfileCompletionBanner (OB-REQ-083)", () => {
       agentPromptHref(ONBOARDING_PROMPT),
     );
     expect(screen.getByRole("link", { name: "Fill in the form" })).toHaveAttribute("href", "/get-started");
-    expect(screen.getByText(/Finish and get 5 credits/)).toBeInTheDocument();
+    expect(screen.getByText("+5 free credits")).toBeInTheDocument();
   });
 
   it("leaves the bonus out when not eligible", () => {
