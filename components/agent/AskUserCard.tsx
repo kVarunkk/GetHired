@@ -17,6 +17,7 @@ import {
   ASK_USER_MAX_LOCATIONS,
   ASK_USER_OTHER_MAX_CHARS,
   isLocationQuestion,
+  isOptionalQuestion,
   isPhoneQuestion,
   type AskUserAnswer,
   type AskUserInput,
@@ -74,6 +75,9 @@ function QuestionField({
         </span>
       )}
       <span className="text-sm font-medium text-foreground">{q.question}</span>
+      {isOptionalQuestion(q) && !/optional/i.test(q.question) && (
+        <span className="text-xs text-muted-foreground">Optional.</span>
+      )}
       {((options.length > 0 && q.multiSelect) || isLocationQuestion(q)) && (
         <span className="text-xs text-muted-foreground">Choose all that apply.</span>
       )}
@@ -223,7 +227,11 @@ export default function AskUserCard({
   const [drafts, setDrafts] = useState<Draft[]>(() => questions.map(() => EMPTY_DRAFT));
   const disabled = !onComplete;
   const answers = drafts.map(toAnswer);
-  const ready = questions.every((q, i) => answerComplete(q, answers[i]));
+  // A blank optional question is fine, but a number that wouldn't be saved isn't dropped silently,
+  // and a card with nothing on it is left to Skip.
+  const ready =
+    questions.every((q, i) => answerComplete(q, answers[i]) && !phoneProblem(drafts[i].phone)) &&
+    questions.some((q, i) => answerLabels(q, answers[i]).length > 0);
 
   return (
     <div className="flex flex-col gap-4 rounded-xl border p-4">
@@ -265,10 +273,11 @@ export function AskUserResult({ input, output }: { input: AskUserInput; output: 
     <dl className="flex flex-col gap-2 rounded-xl border p-3 text-sm">
       {input.questions.map((q, i) => {
         const answer = output.answers[i];
+        const labels = answer ? answerLabels(q, answer) : [];
         return (
           <div key={i} className="flex flex-col gap-0.5">
             <dt className="text-muted-foreground">{q.question}</dt>
-            <dd className="text-foreground">{answer ? answerLabels(q, answer).join(", ") : "—"}</dd>
+            <dd className="text-foreground">{labels.length > 0 ? labels.join(", ") : "—"}</dd>
           </div>
         );
       })}

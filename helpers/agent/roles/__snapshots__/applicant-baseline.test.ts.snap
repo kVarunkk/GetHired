@@ -507,6 +507,10 @@ No saved memories.",
                   "description": "True when the user may pick more than one choice. Set it whenever the answer fills a list (job titles or desired roles, skills, job types, work styles) or more than one choice could apply; leave it out only when exactly one answer makes sense (which job, which resume).",
                   "type": "boolean",
                 },
+                "optional": {
+                  "description": "True when the user may leave this question blank and still send the others. Set it for every question you don't need an answer to. The card says it's optional, so don't write that in the question.",
+                  "type": "boolean",
+                },
                 "options": {
                   "description": "2 to 6 choices, each different. The user can always type their own answer instead. Omit for a question only they can answer in their own words (e.g. a number or a name).",
                   "items": {

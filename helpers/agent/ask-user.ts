@@ -47,6 +47,12 @@ const questionObject = z.object({
     .describe(
       "True when the user may pick more than one choice. Set it whenever the answer fills a list (job titles or desired roles, skills, job types, work styles) or more than one choice could apply; leave it out only when exactly one answer makes sense (which job, which resume).",
     ),
+  optional: z
+    .boolean()
+    .optional()
+    .describe(
+      "True when the user may leave this question blank and still send the others. Set it for every question you don't need an answer to. The card says it's optional, so don't write that in the question.",
+    ),
   kind: z
     .enum(["locations"])
     .optional()
@@ -122,15 +128,24 @@ export const isLocationQuestion = (q: AskUserQuestion) => q.kind === "locations"
 /** Whether a question is answered with the phone number picker. */
 export const isPhoneQuestion = (q: AskUserQuestion) => q.kind === "phone";
 
+/** Whether a question can be left blank. The phone number always can. */
+export const isOptionalQuestion = (q: AskUserQuestion) => q.optional === true || isPhoneQuestion(q);
+
+const isBlank = (answer: AskUserAnswer) =>
+  answer.selected.length === 0 &&
+  answer.other === undefined &&
+  answer.locations === undefined &&
+  answer.phone === undefined &&
+  answer.phoneCountry === undefined;
+
 /** Whether one answer is complete for its question. Pure. */
 export function answerComplete(q: AskUserQuestion, answer: AskUserAnswer | undefined): boolean {
   if (!answer) return false;
+  if (isBlank(answer)) return isOptionalQuestion(q);
   const locations = answer.locations ?? [];
   if (isPhoneQuestion(q)) {
+    if (answer.selected.length > 0 || answer.other || locations.length > 0) return false;
     return (
-      answer.selected.length === 0 &&
-      !answer.other &&
-      locations.length === 0 &&
       phoneSchema.safeParse(answer.phone ?? "").success &&
       (!answer.phoneCountry || phoneCountrySchema.safeParse(answer.phoneCountry).success)
     );
@@ -195,6 +210,9 @@ export function askUserResultForModel(input: unknown, output: unknown): string {
   const lines = parsed.data.questions.map((q, i) => {
     const answer = answers[i];
     if (!answer) return `${i + 1}. ${q.question}\n   (no answer)`;
+    if (isOptionalQuestion(q) && isBlank(answer)) {
+      return `${i + 1}. ${q.question}\n   The user left this optional question blank. Don't press them: ask again only if you can't continue without it, and say why you need it.`;
+    }
     if (answer.phone) {
       const country = answer.phoneCountry ? ` (country ${answer.phoneCountry})` : "";
       return `${i + 1}. ${q.question}\n   The user entered this phone number: "${answer.phone}"${country}`;
