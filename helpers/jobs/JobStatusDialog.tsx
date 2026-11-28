@@ -16,6 +16,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import SetupDialogLine from "@/components/onboarding/SetupDialogLine";
 import { TJobIdPageData } from "@/utils/types/jobs.types";
 import { mutate } from "swr";
 import { PROFILE_API_KEY } from "@/utils/utils";
@@ -132,6 +133,7 @@ export default function JobStatusDialog({
                 This helps us track your application status.
               </AlertDialogDescription>
             </AlertDialogHeader>
+            <SetupDialogLine onFollow={onClose} />
             <AlertDialogFooter>
               <AlertDialogCancel asChild>
                 <Button

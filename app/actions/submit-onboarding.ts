@@ -3,6 +3,8 @@
 import { createClient } from "@/lib/supabase/server";
 import { eventCaptureServerException } from "@/helpers/posthog/EventCaptureServerException";
 import { completeApplicantOnboarding } from "@/helpers/user/complete-onboarding";
+import { watchFormResumeSwitch } from "@/helpers/user/profile-update-offers";
+import { after } from "next/server";
 import { importClaimResume } from "@/helpers/candidates/claim-prefill";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import {
@@ -42,13 +44,18 @@ export async function submitOnboardingAction(formData: FormData) {
       finalResumeId = imported.resumeId;
     }
 
+    // OB-REQ-100: an onboarded person picking another main resume.
+    const settleResumeSwitch = await watchFormResumeSwitch(user, finalResumeId!);
+
     const result = await completeApplicantOnboarding(user, profileData, {
       resumeId: finalResumeId!,
       shouldParse: false,
+      surface: "form",
     });
     if (!result.ok) return { error: result.error };
+    if (settleResumeSwitch) after(settleResumeSwitch);
 
-    return { success: true };
+    return { success: true, creditsAwarded: result.creditsAwarded };
   } catch (err: unknown) {
     const error =
       err instanceof Error

@@ -1,11 +1,20 @@
-import { CardGridSkeleton, CardSkeleton, HeaderSkeleton, SkeletonPage } from "@/components/skeletons";
+import {
+  AskBoxSkeleton,
+  CardGridSkeleton,
+  CardSkeleton,
+  HeaderSkeleton,
+  SkeletonPage,
+  TitledListSkeleton,
+} from "@/components/skeletons";
 
 export default function Loading() {
   return (
-    <SkeletonPage className="mx-auto max-w-4xl">
+    <SkeletonPage className="gap-8">
       <HeaderSkeleton />
-      <CardSkeleton lines={4} />
-      <CardGridSkeleton lines={5} />
+      <AskBoxSkeleton />
+      <CardSkeleton lines={2} />
+      <TitledListSkeleton rows={5} />
+      <CardGridSkeleton lines={4} className="sm:grid-cols-3" />
     </SkeletonPage>
   );
 }

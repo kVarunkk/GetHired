@@ -89,7 +89,7 @@ export async function processUserRelevance(
       }
 
       const response = await fetch(
-        `${URL}/api/jobs?sortBy=relevance&limit=100&createdAfter=30&userId=${userId}`,
+        `${URL}/api/jobs?sortBy=relevance&limit=100&userId=${userId}`,
         {
           cache: "no-cache",
           headers: requestHeaders,
@@ -99,6 +99,8 @@ export async function processUserRelevance(
       if (!response.ok) throw new Error(`Jobs API returned ${response.status}`);
 
       const json = await response.json();
+      // Keep the stored feed: the worker retries.
+      if (json.rerankFailed) throw new Error("Reranking the jobs failed.");
       const jobs: AllJobWithRelations[] = json.data || [];
 
       const rowsToInsert = jobs.map((job, index) => ({

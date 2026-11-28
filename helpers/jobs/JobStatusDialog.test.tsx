@@ -9,6 +9,7 @@ vi.mock("@/app/actions/applications/track-external-application", () => ({
   trackExternalApplicationAction: vi.fn(),
 }));
 vi.mock("swr", () => ({ mutate: vi.fn() }));
+vi.mock("@/components/onboarding/SetupDialogLine", () => ({ default: () => <p>Setup line</p> }));
 vi.mock("react-hot-toast", () => ({ default: { error: vi.fn(), success: vi.fn() } }));
 
 const JOB = { id: "j1", job_name: "Frontend Engineer", company_name: "Acme" } as never;
@@ -30,6 +31,12 @@ describe("JobStatusDialog", () => {
     renderDialog();
     expect(screen.getByRole("button", { name: "Yes" })).toBeInTheDocument();
     expect(screen.queryByRole("group", { name: "Agent suggestions" })).not.toBeInTheDocument();
+  });
+
+  it("carries the setup line without blocking the answer (OB-REQ-082)", () => {
+    renderDialog();
+    expect(screen.getByText("Setup line")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Yes" })).toBeEnabled();
   });
 
   it("closes on No without tracking", () => {

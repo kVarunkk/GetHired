@@ -84,9 +84,9 @@ export async function POST(request: NextRequest) {
       - Salary Range: $${userPreferences.min_salary} - $${
         userPreferences.max_salary
       }
-      - Work Style: ${userPreferences.work_style_preferences?.join(", ")}
+      - Work Style: ${userPreferences.work_style_preferences?.join(", ") || "No preference"}
       - Job Type: ${userPreferences.job_type?.join(", ")}
-      - Company Size: ${userPreferences.company_size_preference}
+      - Company Size: ${userPreferences.company_size_preference || "No preference"}
       - Career Goals: ${userPreferences.career_goals_short_term} and ${
         userPreferences.career_goals_long_term
       }

@@ -5,6 +5,7 @@ import { TResumeReviewResume } from "@/utils/types/review.types";
 import { Star } from "lucide-react";
 import { Dispatch, SetStateAction } from "react";
 import toast from "react-hot-toast";
+import { askAboutProfileUpdate } from "./profile-updates/ask-about-profile-update";
 
 export default function ResumeSetPrimary<T extends TResumeReviewResume>({
   isProcessing,
@@ -49,6 +50,8 @@ export default function ResumeSetPrimary<T extends TResumeReviewResume>({
       toast.success(
         "Primary resume updated. Your profile is being updated in the background.",
       );
+      // Only when it changed: asking never undoes or holds up the change.
+      if ("refresh" in result && result.refresh !== "unchanged") askAboutProfileUpdate({ resumeId });
     } catch {
       // Rollback optimistic state if network connection drop occurs
       setItems(previousItems);

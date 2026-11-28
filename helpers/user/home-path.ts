@@ -36,6 +36,15 @@ export function alertReturnPath(value: unknown): string | null {
 }
 
 /**
+ * `value` when it's a job someone left to finish onboarding (OB-REQ-080):
+ * exactly `/jobs/<id>` or a careers apply page. Else null.
+ */
+export function jobReturnPath(value: unknown): string | null {
+  const path = safeReturnPath(value);
+  return path && /^\/(?:jobs\/[\w-]+|careers\/[\w-]+\/jobs\/[\w-]+\/apply)$/.test(path) ? path : null;
+}
+
+/**
  * Applicant onboarding, carrying where to go once it's done (`returnTo`).
  */
 export function applicantOnboardingPath(returnTo: string) {

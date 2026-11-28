@@ -2,10 +2,10 @@ import { CardSkeleton, HeaderSkeleton, SkeletonPage } from "@/components/skeleto
 
 export default function Loading() {
   return (
-    <SkeletonPage className="mx-auto max-w-3xl">
-      <HeaderSkeleton />
-      <CardSkeleton lines={5} />
-      <CardSkeleton lines={3} />
+    <SkeletonPage>
+      <HeaderSkeleton back />
+      <CardSkeleton lines={5} className="max-w-3xl" />
+      <CardSkeleton lines={3} className="max-w-3xl" />
     </SkeletonPage>
   );
 }

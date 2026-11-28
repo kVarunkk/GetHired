@@ -277,7 +277,7 @@ export function FeedSkeleton({ header = true, note }: { header?: boolean; note?:
   return (
     <div role="status" className="flex w-full items-start gap-5 px-4">
       <span className="sr-only">Loading…</span>
-      <div aria-hidden className="hidden w-1/4 flex-col gap-5 px-2 pt-4 lg:flex">
+      <div aria-hidden className="hidden w-80 shrink-0 flex-col gap-5 px-2 pt-4 lg:flex">
         {items(7).map((i) => (
           <div key={i} className="flex flex-col gap-2">
             <Skeleton className="h-4 w-28" />
@@ -285,7 +285,7 @@ export function FeedSkeleton({ header = true, note }: { header?: boolean; note?:
           </div>
         ))}
       </div>
-      <div className="flex w-full flex-col pt-4 lg:w-3/4">
+      <div className="flex min-w-0 flex-1 flex-col pt-4">
         {header && (
           <SkeletonParts>
             <div className="flex flex-col gap-6">

@@ -22,7 +22,7 @@ export function createAgentTools(ctx: AgentToolContext) {
     ...createResumeTools(ctx),
     ...createInterviewTools(ctx),
     ...createMemoryTools(ctx),
-    ...createAskUserTool(),
+    ...createAskUserTool({ phone: true }),
   };
 }
 

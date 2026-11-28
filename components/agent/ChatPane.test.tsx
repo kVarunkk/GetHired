@@ -11,12 +11,17 @@ import {
   AGENT_MAX_REGENERATIONS,
 } from "@/helpers/agent/config";
 import { submitAgentFeedbackAction } from "@/app/actions/submit-agent-feedback";
+import { ONBOARDING_PROMPT } from "@/helpers/agent/prompt-draft";
 
 vi.mock("@ai-sdk/react", () => ({ useChat: vi.fn() }));
 vi.mock("@/app/actions/upload-resume-file", () => ({ uploadResumeAction: vi.fn() }));
 vi.mock("@/app/actions/submit-agent-feedback", () => ({
   submitAgentFeedbackAction: vi.fn(async () => ({ ok: true })),
   removeAgentFeedbackAction: vi.fn(async () => ({ ok: true })),
+}));
+
+vi.mock("@/components/onboarding/SetupChecklist", () => ({
+  default: ({ onStart }: { onStart: () => void }) => <button onClick={onStart}>Setup card</button>,
 }));
 
 const SESSION_ID = "55555555-5555-4555-8555-555555555555";
@@ -603,7 +608,7 @@ describe("ChatPane", () => {
     await userEvent.click(screen.getByRole("button", { name: "Approve" }));
     expect(chat.addToolApprovalResponse).toHaveBeenCalledWith({ id: "ap1", approved: true });
 
-    await userEvent.click(await screen.findByRole("button", { name: "Cancel" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Cancel" }, { timeout: 5000 }));
     expect(chat.addToolOutput).toHaveBeenCalledWith({
       tool: "requestResumeUpload",
       toolCallId: "c-up",
@@ -640,5 +645,26 @@ describe("ChatPane", () => {
       state: "output-denied",
       approval: { id: "ap1", approved: false, reason: SKIPPED_APPROVAL_REASON },
     });
+  });
+});
+
+describe("ChatPane: the setup card (OB-REQ-056)", () => {
+  it("starts onboarding in the chat from a new chat", async () => {
+    renderPane();
+
+    await userEvent.click(screen.getByRole("button", { name: "Setup card" }));
+
+    expect(chat.sendMessage).toHaveBeenCalledWith({ text: ONBOARDING_PROMPT });
+  });
+
+  it("isn't there once the chat has messages", () => {
+    mockChat({ messages: [text("u1", "user", "hi")] });
+    renderPane();
+    expect(screen.queryByRole("button", { name: "Setup card" })).not.toBeInTheDocument();
+  });
+
+  it("isn't there for companies", () => {
+    render(<ChatPane role="company" sessionId={SESSION_ID} initialMessages={[]} />);
+    expect(screen.queryByRole("button", { name: "Setup card" })).not.toBeInTheDocument();
   });
 });

@@ -14,6 +14,8 @@ import { canRateReply, hasFeedbackPart, type AgentFeedbackState } from "@/helper
 import { canRegenerate, withRegeneration } from "@/helpers/agent/regenerations";
 import { isStopped, stoppedReply } from "@/helpers/agent/stopped";
 import { skipApprovalsBeforeNewMessage } from "@/helpers/agent/skipped-approvals";
+import SetupChecklist from "@/components/onboarding/SetupChecklist";
+import { ONBOARDING_PROMPT } from "@/helpers/agent/prompt-draft";
 import Composer from "./Composer";
 import FeedbackSurveyCard from "./FeedbackSurveyCard";
 import ReplyFeedback, { type ReplyVote } from "./ReplyFeedback";
@@ -21,6 +23,7 @@ import ScrollToBottomButton from "./ScrollToBottomButton";
 import MessageParts, { hasVisibleParts, StepNode, type ClientToolOutput } from "./MessageParts";
 import { AGENT_ROLE_UI, APPLICANT_STARTERS, type AgentRoleId } from "./roles";
 import { cn } from "@/utils/utils";
+import { useSetupRefresh } from "./use-setup-refresh";
 
 /** The applicant's starter prompts. */
 export const SUGGESTED_PROMPTS = APPLICANT_STARTERS;
@@ -160,6 +163,8 @@ export default function ChatPane({
     },
   });
 
+  useSetupRefresh(messages);
+
   const busy = status === "submitted" || status === "streaming";
   // The reply being streamed right now, whose new words fade in.
   const streamingId =
@@ -265,6 +270,7 @@ export default function ChatPane({
                     {ui.intro}
                   </p>
                 </div>
+                {role === "applicant" && <SetupChecklist onStart={() => send(ONBOARDING_PROMPT)} />}
                 <ul className="divide-y overflow-hidden rounded-xl border">
                   {ui.starters.map((prompt, index) => {
                     const Icon = ui.icons[index] ?? Search;

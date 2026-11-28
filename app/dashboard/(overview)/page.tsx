@@ -72,7 +72,7 @@ export default async function DashboardPage() {
       supabase
         .from("user_info")
         .select(
-          "full_name, email, ai_credits, updated_at, filled, invitations(*), invitations_count, payments(id), relevant_jobs_update_status, relevance_started_at, desired_roles, top_skills, preferred_locations, min_salary, max_salary, experience_years, linkedin_url, github_url",
+          "full_name, email, ai_credits, updated_at, filled, invitations(*), invitations_count, payments(id), relevant_jobs_update_status, relevance_started_at, desired_roles, top_skills, preferred_locations, min_salary, max_salary, experience_years, linkedin_url, github_url, work_style_preferences, company_size_preference, industry_preferences, career_goals_short_term",
         )
         .eq("user_id", user.id)
         .single(),
@@ -107,7 +107,6 @@ export default async function DashboardPage() {
       saved,
       alerts,
       viewsRes,
-      resumeRes,
       screeningInterviews,
       scheduledInterviews,
       weeklyGoal,
@@ -117,11 +116,6 @@ export default async function DashboardPage() {
         savedP,
         alertsP,
         supabase.rpc("get_my_profile_view_count", { p_days: PROFILE_VIEW_WINDOW_DAYS }),
-        supabase
-          .from("resumes")
-          .select("id", { count: "exact", head: true })
-          .eq("user_id", user.id)
-          .eq("is_primary", true),
         listMyScreeningInterviews(supabase),
         listMyScheduledInterviews(supabase),
         weeklyGoalP,
@@ -138,7 +132,7 @@ export default async function DashboardPage() {
     const attention = attentionItems(applications, now);
     const pipeline = pipelineOf(applications, now);
     const readyToApply = savedNotApplied(saved, applications, saved.length);
-    const progress = profileProgress({ ...userInfoData, hasResume: (resumeRes.count ?? 0) > 0 });
+    const progress = profileProgress(userInfoData);
     const screeningToDo = screeningInterviews.filter(
       (interview) => visibleOnDashboard(interview, now) && screeningCardState(interview, now).tone === "action",
     ).length;

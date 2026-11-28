@@ -1,3 +1,29 @@
+diff --git a/node_modules/next/dist/client/components/router-reducer/reducers/navigate-reducer.js b/node_modules/next/dist/client/components/router-reducer/reducers/navigate-reducer.js
+index a4857f0..3fa6df4 100644
+--- a/node_modules/next/dist/client/components/router-reducer/reducers/navigate-reducer.js
++++ b/node_modules/next/dist/client/components/router-reducer/reducers/navigate-reducer.js
+@@ -206,6 +206,8 @@ function navigateReducer(state, action) {
+             if (canonicalUrlOverride) {
+                 urlWithCanonicalPathname.pathname = canonicalUrlOverride.pathname;
+             }
++            // GetHired patch: the aliased path drops `scroll: false` without this.
++            mutable.shouldScroll = shouldScroll;
+             const result = (0, _aliasedprefetchnavigations.handleAliasedPrefetchEntry)(navigatedAt, state, flightData, urlWithCanonicalPathname, mutable);
+             // We didn't return new router state because we didn't apply the aliased entry for some reason.
+             // We'll re-invoke the navigation handler but ensure that we don't attempt to use the aliased entry. This
+diff --git a/node_modules/next/dist/esm/client/components/router-reducer/reducers/navigate-reducer.js b/node_modules/next/dist/esm/client/components/router-reducer/reducers/navigate-reducer.js
+index 1cf5576..db101d7 100644
+--- a/node_modules/next/dist/esm/client/components/router-reducer/reducers/navigate-reducer.js
++++ b/node_modules/next/dist/esm/client/components/router-reducer/reducers/navigate-reducer.js
+@@ -180,6 +180,8 @@ export function navigateReducer(state, action) {
+             if (canonicalUrlOverride) {
+                 urlWithCanonicalPathname.pathname = canonicalUrlOverride.pathname;
+             }
++            // GetHired patch: the aliased path drops `scroll: false` without this.
++            mutable.shouldScroll = shouldScroll;
+             const result = handleAliasedPrefetchEntry(navigatedAt, state, flightData, urlWithCanonicalPathname, mutable);
+             // We didn't return new router state because we didn't apply the aliased entry for some reason.
+             // We'll re-invoke the navigation handler but ensure that we don't attempt to use the aliased entry. This
 diff --git a/node_modules/next/dist/server/lib/lru-cache.js b/node_modules/next/dist/server/lib/lru-cache.js
 index 8099b03..ed7646d 100644
 --- a/node_modules/next/dist/server/lib/lru-cache.js

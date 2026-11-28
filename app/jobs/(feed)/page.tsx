@@ -218,7 +218,12 @@ export default async function JobsPage({
       typeof record?.message === "string" ? record.message : String(e);
     error = message;
 
-    reportError(`[JOBS PAGE] Failed during ${trace.stage}:`, e);
+    // The message and code are in the text: the dev overlay can show a
+    // Supabase error object as just `{}`.
+    reportError(
+      `[JOBS PAGE] Failed during ${trace.stage}: ${message} (code: ${record?.code ?? "none"})`,
+      e,
+    );
     await eventCaptureServerException({
       error: e instanceof Error ? e : new Error(message),
       distinctId: trace.distinctId,
@@ -241,14 +246,14 @@ export default async function JobsPage({
   return (
     <div className="flex items-start px-4  gap-5">
       <JobAlertClickTracker page="jobs" />
-      <div className="hidden lg:block w-1/4 px-2 sticky top-0 z-10 max-h-[100vh] overflow-y-auto">
+      <div className="hidden lg:block w-80 shrink-0 px-2 sticky top-0 z-10 max-h-[100vh] overflow-y-auto">
         <FilterComponent
           dynamicKey={params.toString()}
           onboardingComplete={onboardingComplete}
           currentPage="jobs"
         />
       </div>
-      <div className="w-full lg:w-3/4 ">
+      <div className="min-w-0 flex-1">
         <div className="flex flex-col gap-6 pt-4">
           <PageHeader
             title="Discover"

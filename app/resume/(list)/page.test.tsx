@@ -5,6 +5,7 @@ import { createSupabaseMock, type SupabaseMock } from "@/test/utils/supabase-moc
 import ResumePage from "./page";
 
 vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn() }));
+vi.mock("@/helpers/user/profile-update-offers", () => ({ loadProfileUpdateOffer: vi.fn(async () => null) }));
 vi.mock("@/components/CreateResumeDialog", () => ({ default: () => <button>New resume</button> }));
 vi.mock("@/components/ResumesTable", () => ({
   default: ({ data }: { data: { id: string; has_content: boolean }[] }) => (

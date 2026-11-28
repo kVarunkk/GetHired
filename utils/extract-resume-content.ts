@@ -9,14 +9,18 @@ export const extractSectionText = <K extends string>(
 
   // Loop through all requested section keys
   for (const type of types) {
-    const section = resumeContent?.sections?.find((s) => s.type === type);
+    // A resume can have several sections of one type; all of them count.
+    const sections = (resumeContent?.sections ?? []).filter(
+      (s) => s.type === type && s.items,
+    );
 
-    if (!section || !section.items) {
+    if (sections.length === 0) {
       result[type] = undefined;
       continue;
     }
 
-    result[type] = section.items
+    result[type] = sections
+      .flatMap((s) => s.items ?? [])
       .map((item) => {
         const header = item.heading
           ? `**${item.heading}** ${item.subheading ? `(${item.subheading})` : ""}\n`

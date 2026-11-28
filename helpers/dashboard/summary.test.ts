@@ -129,24 +129,27 @@ describe("savedNotApplied", () => {
 
 describe("profileProgress", () => {
   const empty: ProfileFields = {
-    hasResume: false,
-    desired_roles: null,
-    top_skills: [],
-    preferred_locations: null,
-    min_salary: null,
-    max_salary: null,
-    experience_years: null,
     linkedin_url: null,
     github_url: null,
+    work_style_preferences: null,
+    company_size_preference: null,
+    industry_preferences: [],
+    career_goals_short_term: null,
   };
 
-  it("lists what's missing in order", () => {
-    const progress = profileProgress({ ...empty, hasResume: true, top_skills: ["React"], max_salary: 100 });
-    expect(progress).toMatchObject({ done: 3, total: 7, percent: 43 });
-    expect(progress.missing.map((m) => m.id)).toEqual(["roles", "experience", "locations", "links"]);
+  it("lists the optional improvements still missing, in order (OB-REQ-035)", () => {
+    const progress = profileProgress({ ...empty, work_style_preferences: ["Remote"], company_size_preference: "Any" });
+    expect(progress).toMatchObject({ done: 2, total: 5, percent: 40 });
+    expect(progress.missing.map((m) => m.id)).toEqual(["links", "industries", "goals"]);
   });
 
-  it("counts zero years of experience as filled in", () => {
-    expect(profileProgress({ ...empty, experience_years: 0 }).missing.map((m) => m.id)).not.toContain("experience");
+  it("lists nothing onboarding requires", () => {
+    expect(profileProgress(empty).missing.map((m) => m.id)).toEqual([
+      "links",
+      "work_style",
+      "company_size",
+      "industries",
+      "goals",
+    ]);
   });
 });

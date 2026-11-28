@@ -24,6 +24,7 @@ export type ProfilesFeedBody = {
   hiddenCount?: number;
   upgradePlan?: SuggestedTier | null;
   matchScores?: unknown;
+  rerankFailed?: true;
 };
 
 /**
@@ -174,15 +175,20 @@ export async function loadProfilesFeed({
       return { status: 500, body: { error } };
     }
 
-    const { initialProfiles, totalCount, matchScores } =
-      await rerankProfilesIfApplicable({
-        initialProfiles: data,
-        initialCount: count,
-        jobId: jobId,
-        relevanceSearchType,
-        cursor,
-        companyId,
-      });
+    const reranked = await rerankProfilesIfApplicable({
+      initialProfiles: data,
+      initialCount: count,
+      jobId: jobId,
+      relevanceSearchType,
+      cursor,
+      companyId,
+    });
+    const { totalCount, matchScores, rerankFailed } = reranked;
+    // A job's saved matches come back whole, so the plan's cap is applied here.
+    const initialProfiles =
+      relevanceSearchType === "standard" && isLimitOnProfiles
+        ? reranked.initialProfiles.slice(0, allowedProfiles)
+        : reranked.initialProfiles;
 
     const hiddenCount = isLimitOnProfiles
       ? Math.max(0, (totalCount ?? 0) - allowedProfiles)
@@ -222,6 +228,8 @@ export async function loadProfilesFeed({
         ...(relevanceSearchType === "digest" && matchScores
           ? { matchScores }
           : {}),
+        // The digest must not store results the rerank never scored.
+        ...(rerankFailed ? { rerankFailed } : {}),
       },
     };
   } catch (err: unknown) {

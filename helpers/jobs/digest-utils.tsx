@@ -86,6 +86,8 @@ export async function processUserDigest(user: RelevanceJobMessage["message"]) {
     }
 
     const result = await jobFetchRes.json();
+    // Don't email unfiltered matches: the worker retries.
+    if (result.rerankFailed) throw new Error("Reranking the jobs failed.");
     const finalJobs: AllJobWithRelations[] = result.data || [];
 
     return { success: true, userEmail: user.email, jobs: finalJobs };

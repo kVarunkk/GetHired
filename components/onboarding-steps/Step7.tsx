@@ -45,7 +45,7 @@ export const Step7ReviewSubmit: React.FC<StepProps> = ({ formData }) => (
         <div className="space-y-1 text-sm ">
           <p>
             <span className="text-muted-foreground">Years of Experience:</span>{" "}
-            {formData.experience_years || "N/A"}
+            {formData.experience_years === "" ? "N/A" : formData.experience_years}
           </p>
           <p>
             <span className="text-muted-foreground">Top Skills:</span>{" "}

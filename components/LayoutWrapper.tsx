@@ -10,6 +10,7 @@ import { usePathname } from "next/navigation";
 import type { SessionUser } from "@/lib/supabase/get-session-user";
 import NavbarComponent from "./Navbar";
 import ScrollToTopButton from "./ScrollToTopButton";
+import SetupRewardStrip from "./onboarding/SetupRewardStrip";
 
 interface LayoutWrapperProps {
   user: SessionUser | null;
@@ -42,6 +43,7 @@ export default function LayoutWrapper({ user, children }: LayoutWrapperProps) {
           isFullHeight && "flex min-h-0 flex-col",
         )}
       >
+        {!isFullHeight && <SetupRewardStrip user={user} pathname={pathname || "/"} />}
         {children}
       </div>
       <ScrollToTopButton />

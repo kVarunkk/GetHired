@@ -29,6 +29,9 @@ import { AGENT_ROLES } from "@/helpers/agent/roles";
 import { EntitlementError, toEntitlementResponse } from "@/helpers/billing/errors";
 import { dropAbandonedToolCalls, selectContextMessages } from "@/helpers/agent/context";
 import { skipPendingApprovals } from "@/helpers/agent/skipped-approvals";
+import { ONBOARDING_PROMPT } from "@/helpers/agent/prompt-draft";
+import { captureOnboardingEvent } from "@/helpers/user/onboarding-events";
+import { ONBOARDING_V2_ENABLED } from "@/helpers/user/onboarding-config";
 import { mergeClientUpdates } from "@/helpers/agent/client-updates";
 import { listMemories } from "@/helpers/agent/memory";
 import {
@@ -207,6 +210,19 @@ export async function POST(request: NextRequest) {
     }
 
     if (toSave) await upsertMessages(supabase, sessionId, user.id, [toSave]);
+
+    // OB-REQ-090: the setup prompt (a chip or a link) is how onboarding starts in chat.
+    if (
+      role.id === "applicant" &&
+      // With the flag on, the start is reported when progress is first saved.
+      !ONBOARDING_V2_ENABLED &&
+      trigger === "submit-message" &&
+      toSave?.role === "user" &&
+      user.app_metadata?.onboarding_complete !== true &&
+      textOf(toSave).trim() === ONBOARDING_PROMPT
+    ) {
+      after(() => captureOnboardingEvent(PostHogEvent.OnboardingStarted, user.id, { surface: "agent" }));
+    }
 
     const [buildPrompt, memories] = await Promise.all([
       role.loadPrompt({ supabase, user, company }),

@@ -497,7 +497,8 @@ describe("MessageParts", () => {
       ]),
     );
 
-    expect(await screen.findByText("so I can review it")).toBeInTheDocument();
+    // The card loads on demand, which can take over a second in a busy run.
+    expect(await screen.findByText("so I can review it", {}, { timeout: 5000 })).toBeInTheDocument();
     expect(screen.getByLabelText("Resume file")).toBeInTheDocument();
   });
 

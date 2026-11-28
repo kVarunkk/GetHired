@@ -5,6 +5,8 @@ import { ArrowRight, CircleCheck, Circle, Eye, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
+import SetupChecklist from "@/components/onboarding/SetupChecklist";
+import { ONBOARDING_V2_ENABLED } from "@/helpers/user/onboarding-config";
 import {
   agentPromptHref,
   ONBOARDING_PROMPT,
@@ -50,6 +52,8 @@ export default function ProfileChecklist({
   /** "3 days ago"-style text, or null. */
   lastUpdated: string | null;
 }) {
+  // Before onboarding, the three setup items take this card's place.
+  if (ONBOARDING_V2_ENABLED && !filled) return <SetupChecklist />;
   const prompt = filled ? PROFILE_UPDATE_PROMPT : ONBOARDING_PROMPT;
   const complete = filled && progress.missing.length === 0;
   const extra = progress.missing.length - SHOWN_MISSING;

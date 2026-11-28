@@ -474,6 +474,17 @@ describe("middleware: job alert pause links (JAT-033, JA-REQ-036)", () => {
   });
 });
 
+describe("middleware: onboarding reminder unsubscribe (OBT-062, OB-REQ-084)", () => {
+  it("lets the page and the one-click POST through without a session", async () => {
+    expect(passesThrough(await updateSession(request("/unsubscribe/onboarding/abc.def")))).toBe(true);
+    expect(passesThrough(await updateSession(request("/api/onboarding-reminders/unsubscribe/abc.def")))).toBe(true);
+  });
+
+  it("keeps the bare paths private", async () => {
+    expect(redirectTarget(await updateSession(request("/unsubscribe/onboarding/")))).toMatch(/^\/auth\/login/);
+  });
+});
+
 describe("middleware: claim links (BIT-064, BI-REQ-041)", () => {
   it("lets a claim link through without a session, so it can offer sign-up", async () => {
     expect(passesThrough(await updateSession(request("/claim/abcdefghijklmnopqrstuvwxyz")))).toBe(true);

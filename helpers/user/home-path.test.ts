@@ -4,6 +4,7 @@ import {
   applicantOnboardingPath,
   companyOnboardingPath,
   homePathFor,
+  jobReturnPath,
   safeReturnPath,
 } from "./home-path";
 
@@ -65,5 +66,41 @@ describe("alertReturnPath / applicantOnboardingPath (JAT-044)", () => {
     expect(applicantOnboardingPath("/jobs?a=1&createAlert=daily")).toBe(
       "/get-started?returnTo=%2Fjobs%3Fa%3D1%26createAlert%3Ddaily",
     );
+  });
+});
+
+describe("jobReturnPath (OB-REQ-080)", () => {
+  const ID = "d0000000-0000-4000-8000-000000000001";
+
+  it.each([`/jobs/${ID}`, `/careers/acme-labs/jobs/${ID}/apply`])("allows %s", (path) => {
+    expect(jobReturnPath(path)).toBe(path);
+  });
+
+  it.each([
+    "//evil.com",
+    `//evil.com/jobs/${ID}`,
+    `https://evil.com/jobs/${ID}`,
+    "/jobs/1/../admin",
+    "/jobs/..",
+    "/jobs/%2F%2Fevil.com",
+    "/careers/acme%2F..%2Fx/jobs/1/apply",
+    `/jobs/${ID}?next=//evil.com`,
+    `/jobs/${ID}#x`,
+    `/jobs/${ID}/apply`,
+    `/jobs/${ID}/`,
+    "/jobs/",
+    "/jobs",
+    `/careers/acme/jobs/${ID}`,
+    `/careers/acme/jobs/${ID}/apply/more`,
+    `/careers/acme/jobs/${ID}/apply?ref=x`,
+    `/jobs/${ID}\n`,
+    "/settings",
+  ])("refuses %s", (path) => {
+    expect(jobReturnPath(path)).toBeNull();
+  });
+
+  it("refuses anything that isn't a string", () => {
+    expect(jobReturnPath(undefined)).toBeNull();
+    expect(jobReturnPath([`/jobs/${ID}`])).toBeNull();
   });
 });

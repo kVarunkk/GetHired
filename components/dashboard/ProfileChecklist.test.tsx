@@ -1,8 +1,25 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { agentPromptHref, ONBOARDING_PROMPT, PROFILE_UPDATE_PROMPT } from "@/helpers/agent/prompt-draft";
 import type { ProfileProgress } from "@/helpers/dashboard/summary";
 import ProfileChecklist, { ProfileViews } from "./ProfileChecklist";
+
+const flag = vi.hoisted(() => ({ on: false }));
+vi.mock("@/helpers/user/onboarding-config", () => ({
+  get ONBOARDING_V2_ENABLED() {
+    return flag.on;
+  },
+}));
+vi.mock("@/components/onboarding/SetupChecklist", () => ({ default: () => <p>Setup card</p> }));
+vi.mock("@/helpers/agent/prompt-draft", () => ({
+  agentPromptHref: (prompt: string) => `/agent?prompt=${encodeURIComponent(prompt)}`,
+  ONBOARDING_PROMPT: "onboard me",
+  PROFILE_UPDATE_PROMPT: "update me",
+  savePendingPrompt: () => {},
+}));
+beforeEach(() => {
+  flag.on = false;
+});
 
 const partial: ProfileProgress = {
   done: 3,
@@ -44,6 +61,22 @@ describe("ProfileChecklist", () => {
     render(<ProfileChecklist filled progress={complete} profileViews={0} lastUpdated="3 days ago" />);
     expect(screen.getByRole("heading", { name: "Your profile is complete" })).toBeInTheDocument();
     expect(screen.getByText(/Last updated 3 days ago/)).toBeInTheDocument();
+  });
+});
+
+describe("ProfileChecklist with the new onboarding (OB-REQ-071)", () => {
+  it("shows the setup items until the profile is filled", () => {
+    flag.on = true;
+    render(<ProfileChecklist filled={false} progress={partial} profileViews={0} lastUpdated={null} />);
+    expect(screen.getByText("Setup card")).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Finish your profile" })).not.toBeInTheDocument();
+  });
+
+  it("is the usual card afterwards", () => {
+    flag.on = true;
+    render(<ProfileChecklist filled progress={complete} profileViews={0} lastUpdated={null} />);
+    expect(screen.queryByText("Setup card")).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Your profile is complete" })).toBeInTheDocument();
   });
 });
 

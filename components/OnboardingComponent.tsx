@@ -22,6 +22,7 @@ import { Alert, AlertDescription } from "./ui/alert";
 import { Progress } from "./ui/progress";
 import toast from "react-hot-toast";
 import { useRouter } from "next/navigation";
+import { mutate } from "swr";
 import { User } from "@supabase/supabase-js";
 import { Step1JobRole } from "./onboarding-steps/Step1";
 import { Step2LocationSalary } from "./onboarding-steps/Step2";
@@ -30,11 +31,13 @@ import { Step4VisaWorkStyle } from "./onboarding-steps/Step4";
 import { Step5CareerGoals } from "./onboarding-steps/Step5";
 import { Step6ResumeUpload } from "./onboarding-steps/Step6";
 import { Step7ReviewSubmit } from "./onboarding-steps/Step7";
-import { isValidUrl } from "@/utils/utils";
-import { AlertCircle, Loader2, Sparkles } from "lucide-react";
+import { isValidUrl, PROFILE_API_KEY } from "@/utils/utils";
+import { AlertCircle, Sparkles } from "lucide-react";
 import Link from "next/link";
 import PageHeader from "./PageHeader";
 import StickyActionBar from "./StickyActionBar";
+import { Skeleton } from "./ui/skeleton";
+import { FormSkeleton } from "./skeletons";
 import {
   agentPromptHref,
   ONBOARDING_PROMPT,
@@ -128,7 +131,8 @@ export const OnboardingForm: React.FC<{
   });
 
   const [isLoading, setIsLoading] = useState(false);
-  const [stepLoading, setStepLoading] = useState(false);
+  // True until the user and their saved profile have loaded.
+  const [stepLoading, setStepLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [formErrors, setFormErrors] = useState<
     Partial<Record<keyof IFormData, string>>
@@ -193,7 +197,6 @@ export const OnboardingForm: React.FC<{
 
   useEffect(() => {
     const fetchUserAndData = async () => {
-      setStepLoading(true);
       const supabase = createClient();
 
       const {
@@ -220,18 +223,18 @@ export const OnboardingForm: React.FC<{
             preferred_locations: data.preferred_locations || [],
             salary_currency: toIsoCurrency(data.salary_currency) ?? "USD",
             job_type: data.job_type || [],
-            min_salary: data.min_salary || "",
-            max_salary: data.max_salary || "",
+            min_salary: data.min_salary ?? "",
+            max_salary: data.max_salary ?? "",
             // Stored per year.
             salary_period: "year",
-            experience_years: data.experience_years || "",
+            experience_years: data.experience_years ?? "",
             resume_id: primaryResume ? primaryResume.id : null,
             user_id: user.id,
             top_skills: data.top_skills || [],
             industry_preferences: data.industry_preferences || [],
             work_style_preferences: data.work_style_preferences || [],
             visa_sponsorship_required: data.visa_sponsorship_required ?? false,
-            career_goals_short_term: data.career_goals_long_term || "",
+            career_goals_short_term: data.career_goals_short_term || "",
             career_goals_long_term: data.career_goals_long_term || "",
             company_size_preference: data.company_size_preference || "",
             no_of_resumes: noOfResumes,
@@ -451,6 +454,8 @@ export const OnboardingForm: React.FC<{
 
       // submitOnboardingAction also marks onboarding complete on the server.
       toast.success("Profile complete! Welcome to GetHired.", { id: toastId });
+      // The job page we may return to reads this cache, which still says not onboarded.
+      await mutate(PROFILE_API_KEY);
 
       startTransition(() => {
         startProgress();
@@ -516,26 +521,31 @@ export const OnboardingForm: React.FC<{
           </>
         }
       />
-      <div className="flex flex-col gap-5 max-w-2xl w-full">
-        <div className="flex flex-col gap-3 rounded-xl border p-4 sm:flex-row sm:items-center sm:justify-between">
-          <p className="text-sm text-muted-foreground">
-            {isOnboarded
-              ? "Want a second opinion? The agent can review your profile and suggest improvements."
-              : "Rather chat? The agent can set up your profile for you."}
-          </p>
-          <Button asChild variant="brand" className="shrink-0">
-            <Link
-              href={agentPromptHref(agentPrompt)}
-              onClick={() => savePendingPrompt(agentPrompt)}
-            >
-              <Sparkles className="h-4 w-4" />
+      {stepLoading ? (
+        // The card's wording depends on whether the profile is complete.
+        <Skeleton className="h-24 w-full max-w-2xl rounded-xl sm:h-[74px]" />
+      ) : (
+        <div className="flex flex-col gap-5 max-w-2xl w-full">
+          <div className="flex flex-col gap-3 rounded-xl border p-4 sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-sm text-muted-foreground">
               {isOnboarded
-                ? "Improve with the Agent"
-                : "Complete with the Agent"}
-            </Link>
-          </Button>
+                ? "Want a second opinion? The agent can review your profile and suggest improvements."
+                : "Rather chat? The agent can set up your profile for you."}
+            </p>
+            <Button asChild variant="brand" className="shrink-0">
+              <Link
+                href={agentPromptHref(agentPrompt)}
+                onClick={() => savePendingPrompt(agentPrompt)}
+              >
+                <Sparkles className="h-4 w-4" />
+                {isOnboarded
+                  ? "Improve with the Agent"
+                  : "Complete with the Agent"}
+              </Link>
+            </Button>
+          </div>
         </div>
-      </div>
+      )}
 
       {claimPrefill && (
         <p className="max-w-2xl rounded-xl border p-4 text-sm text-muted-foreground">
@@ -545,8 +555,9 @@ export const OnboardingForm: React.FC<{
       )}
 
       {stepLoading ? (
-        <div className="h-20 w-full max-w-2xl flex items-center justify-center">
-          <Loader2 className="animate-spin h-5 w-5 text-muted-foreground" />
+        <div className="flex w-full max-w-2xl flex-col gap-6">
+          <Skeleton className="mt-4 h-2 w-full rounded-full" />
+          <FormSkeleton fields={5} />
         </div>
       ) : (
         <Card className="flex w-full max-w-2xl flex-col gap-6 !border-none !p-0 shadow-none">

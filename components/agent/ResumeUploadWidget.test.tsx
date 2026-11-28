@@ -14,6 +14,9 @@ let onComplete: Mock<(output: ResumeUploadOutput) => void>;
 beforeEach(() => {
   vi.clearAllMocks();
   onComplete = vi.fn();
+  // jsdom has no object URLs.
+  URL.createObjectURL = vi.fn(() => "blob:cv");
+  URL.revokeObjectURL = vi.fn();
   render(<ResumeUploadWidget reason="so I can review it" onComplete={onComplete} />);
 });
 
@@ -84,6 +87,21 @@ describe("ResumeUploadWidget", () => {
     expect(uploadResumeAction).toHaveBeenCalledTimes(1);
     finish({ success: true, resumeId: "r9" });
     await vi.waitFor(() => expect(onComplete).toHaveBeenCalled());
+  });
+
+  it("offers to view and download a picked PDF before uploading", async () => {
+    await userEvent.upload(screen.getByLabelText("Resume file"), pdf());
+
+    expect(screen.getByRole("button", { name: "View" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Download" })).toHaveAttribute("download", "cv.pdf");
+    expect(screen.getByRole("link", { name: "Download" })).toHaveAttribute("href", "blob:cv");
+  });
+
+  it("offers only a download for a Word file, which browsers can't show", async () => {
+    await userEvent.upload(screen.getByLabelText("Resume file"), new File(["x"], "cv.docx"), { applyAccept: false });
+
+    expect(screen.getByRole("link", { name: "Download" })).toHaveAttribute("download", "cv.docx");
+    expect(screen.queryByRole("button", { name: "View" })).not.toBeInTheDocument();
   });
 
   it("reports a cancellation", async () => {

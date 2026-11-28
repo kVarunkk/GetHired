@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { StepProps } from "../OnboardingComponent";
+import { useState, type Dispatch, type SetStateAction } from "react";
+import type { IFormData } from "../OnboardingComponent";
 import { CardContent } from "../ui/card";
 import { Label } from "../ui/label";
 import { Checkbox } from "../ui/checkbox";
@@ -7,14 +7,54 @@ import { AlertCircle, Loader2 } from "lucide-react";
 import ResumeSourceSelector from "../ResumeSourceSelector";
 import { TResumeReviewResume } from "@/utils/types/review.types";
 import { fetcher, PROFILE_API_KEY } from "@/utils/utils";
+import { refreshSetupProgress } from "@/components/onboarding/refresh-setup-progress";
 import { uploadResumeAction } from "@/app/actions/upload-resume-file";
 import useSWR from "swr";
 
-export const Step6ResumeUpload: React.FC<StepProps> = ({
+/** The part of a form this step reads and writes. */
+export type ResumeSelection = Pick<
+  IFormData,
+  "resume_file" | "resume_id" | "uploaded_resume_id" | "resume_parsing" | "claim_resume_name" | "use_claim_resume"
+>;
+
+/**
+ * Reads a file into a resume (RE-REQ-021). `replaceResumeId` overwrites the row
+ * the form already made, so only one is left. Never throws.
+ */
+export async function uploadResumeFile(
+  file: File,
+  replaceResumeId: string | null,
+): Promise<{ resumeId: string; problem?: undefined } | { resumeId?: undefined; problem: string }> {
+  const failed = "Upload failed. Please try again.";
+  try {
+    const upload = new FormData();
+    upload.append("file", file);
+    if (replaceResumeId) upload.append("replaceResumeId", replaceResumeId);
+    const result = await uploadResumeAction(upload);
+    if (result.success && result.resumeId) {
+      void refreshSetupProgress();
+      return { resumeId: result.resumeId };
+    }
+    return { problem: result.error ?? failed };
+  } catch {
+    return { problem: failed };
+  }
+}
+
+export function Step6ResumeUpload<T extends ResumeSelection>({
   formData,
   setFormData,
   errors,
-}) => {
+  claimNote = "A copy is added to your resumes when you submit. Or choose another below.",
+  deferUpload = false,
+}: {
+  formData: T;
+  setFormData: Dispatch<SetStateAction<T>>;
+  errors: { resume_file?: string };
+  claimNote?: string;
+  /** Only holds a picked file: the form reads it once confirmed (OB-REQ-124). */
+  deferUpload?: boolean;
+}) {
   const { data, isLoading } = useSWR(PROFILE_API_KEY, fetcher, {
     revalidateOnFocus: false,
     revalidateOnReconnect: false,
@@ -23,8 +63,7 @@ export const Step6ResumeUpload: React.FC<StepProps> = ({
     data && data.profile ? data.profile.resumes : [];
   const [uploadError, setUploadError] = useState<string | null>(null);
 
-  // RE-REQ-021: parsed when added, so the final submit doesn't wait. A new
-  // file replaces the row this form already made, so only one is left.
+  // RE-REQ-021: parsed when added, so the final submit doesn't wait.
   const parseFile = async (file: File) => {
     setUploadError(null);
     setFormData((prev) => ({
@@ -35,22 +74,10 @@ export const Step6ResumeUpload: React.FC<StepProps> = ({
       use_claim_resume: false,
     }));
 
-    let resumeId: string | null = null;
-    let problem: string | null = null;
-    try {
-      const upload = new FormData();
-      upload.append("file", file);
-      if (formData.uploaded_resume_id) {
-        upload.append("replaceResumeId", formData.uploaded_resume_id);
-      }
-      const result = await uploadResumeAction(upload);
-      if (result.success && result.resumeId) resumeId = result.resumeId;
-      else problem = result.error ?? "Upload failed. Please try again.";
-    } catch {
-      problem = "Upload failed. Please try again.";
-    }
+    const uploaded = await uploadResumeFile(file, formData.uploaded_resume_id);
+    const resumeId = uploaded.resumeId ?? null;
 
-    setUploadError(problem);
+    setUploadError(uploaded.problem ?? null);
     setFormData((prev) => ({
       ...prev,
       resume_parsing: false,
@@ -61,11 +88,15 @@ export const Step6ResumeUpload: React.FC<StepProps> = ({
   };
 
   const onFileChange = (file: File | null) => {
-    if (file) {
+    if (file && !deferUpload) {
       void parseFile(file);
       return;
     }
     setUploadError(null);
+    if (file) {
+      setFormData((prev) => ({ ...prev, resume_file: file, resume_id: null, use_claim_resume: false }));
+      return;
+    }
     setFormData((prev) => ({
       ...prev,
       resume_file: null,
@@ -99,7 +130,7 @@ export const Step6ResumeUpload: React.FC<StepProps> = ({
             <div className="flex flex-col gap-1">
               <Label htmlFor="use-claim-resume">Use {formData.claim_resume_name}</Label>
               <p className="text-sm text-muted-foreground">
-                A copy is added to your resumes when you submit. Or choose another below.
+                {claimNote}
               </p>
             </div>
           </div>
@@ -145,4 +176,4 @@ export const Step6ResumeUpload: React.FC<StepProps> = ({
       </div>
     </CardContent>
   );
-};
+}

@@ -1,10 +1,11 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { setUserAppMetadata } from "@/helpers/user/set-app-metadata";
 import { flushAfter } from "@/test/utils/after";
 import { createSupabaseMock, type SupabaseMock } from "@/test/utils/supabase-mock";
 import { inviteOf } from "@/test/utils/team";
 import { sendEmail } from "@/utils/email";
+import { PLUS_EMAIL_MESSAGE } from "@/helpers/user/signup-email";
 import { sendSignupEmail } from "./sign-up-email";
 
 vi.mock("@/lib/supabase/service-role", () => ({ createServiceRoleClient: vi.fn() }));
@@ -40,6 +41,24 @@ async function confirmLink() {
   const match = html.match(/href="([^"]*auth\/confirm[^"]*)"/);
   return match ? new URL(match[1].replace(/&amp;/g, "&")) : null;
 }
+
+describe("sendSignupEmail: \"+\" addresses", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it.each([false, true])("refuses one in production before creating a user (company: %s)", async (isCompany) => {
+    vi.stubEnv("NODE_ENV", "production");
+
+    expect(await sendSignupEmail("me+1@acme.com", "password123", isCompany)).toEqual({
+      success: false,
+      error: PLUS_EMAIL_MESSAGE,
+    });
+    expect(generateLink).not.toHaveBeenCalled();
+  });
+
+  it("allows one outside production", async () => {
+    expect(await sendSignupEmail("me+1@gmail.com", "password123", false)).toMatchObject({ success: true });
+  });
+});
 
 describe("sendSignupEmail: existing sign-ups (characterisation)", () => {
   it("creates a company account with a company_info row, not onboarded", async () => {

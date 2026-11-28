@@ -1,12 +1,23 @@
-import { CardSkeleton, DocumentSkeleton, HeaderSkeleton, SkeletonPage } from "@/components/skeletons";
+import {
+  AskBoxSkeleton,
+  CardSkeleton,
+  DocumentSkeleton,
+  HeaderSkeleton,
+  SkeletonPage,
+} from "@/components/skeletons";
 
 export default function Loading() {
   return (
-    <SkeletonPage>
+    <SkeletonPage className="gap-4">
       <HeaderSkeleton back eyebrow actions={2} />
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-        <DocumentSkeleton className="lg:col-span-2" />
-        <CardSkeleton lines={6} />
+      <AskBoxSkeleton />
+      <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
+        <DocumentSkeleton className="h-fit md:col-span-2" />
+        <div className="grid content-start gap-4">
+          <CardSkeleton lines={2} />
+          <CardSkeleton lines={2} />
+          <CardSkeleton lines={2} />
+        </div>
       </div>
     </SkeletonPage>
   );

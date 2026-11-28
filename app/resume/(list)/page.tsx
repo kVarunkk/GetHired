@@ -3,6 +3,8 @@ import ErrorComponent from "@/components/Error";
 import ResumesTable from "@/components/ResumesTable";
 import CreateResumeDialog from "@/components/CreateResumeDialog";
 import ResumeReuploadPrompt from "@/components/resume/ResumeReuploadPrompt";
+import ProfileUpdateNotice from "@/components/profile-updates/ProfileUpdateNotice";
+import { loadProfileUpdateOffer } from "@/helpers/user/profile-update-offers";
 import PageHeader from "@/components/PageHeader";
 import { AskAgentAboutResumes } from "@/components/agent/AskAgentOnApplicantPages";
 import type { Metadata } from "next";
@@ -45,6 +47,8 @@ export default async function ResumePage() {
       has_content: content !== null && content !== undefined,
     }));
 
+    const profileUpdate = await loadProfileUpdateOffer(user);
+
     const tableKey = `${rows.length}-${rows[0]?.id || "empty"}`;
 
     return (
@@ -55,6 +59,7 @@ export default async function ResumePage() {
           actions={<CreateResumeDialog />}
         />
         {user.app_metadata.type === "applicant" && <AskAgentAboutResumes />}
+        <ProfileUpdateNotice offer={profileUpdate} />
         <ResumeReuploadPrompt
           resume={rows.find((row) => row.parsing_failed && !row.has_content) ?? null}
         />

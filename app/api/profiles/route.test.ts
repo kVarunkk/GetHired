@@ -92,6 +92,24 @@ describe("GET /api/profiles (BL-REQ-023, BL-TEST-006)", () => {
     expect(body.upgradePlan).toEqual({ slug: "startup", name: "Startup" });
   });
 
+  it("caps a job's saved matches at profiles_per_search", async () => {
+    await signIn(TIER_FREE);
+    vi.mocked(buildProfileQuery).mockResolvedValue({
+      data: Array.from({ length: 30 }, (_, i) => ({ user_id: `u${i}` })),
+      error: null,
+      nextCursor: null,
+      count: 30,
+      matchedProfileIds: [],
+    } as never);
+
+    const body = await (
+      await get({ sortBy: "relevance", job_post: "b0000000-0000-4000-8000-000000000001" })
+    ).json();
+
+    expect(body.data).toHaveLength(20);
+    expect(body.hiddenCount).toBe(10);
+  });
+
   it("takes the company from the membership, reading no company row or job embedding", async () => {
     await signIn(TIER_FREE);
     await get({ sortBy: "relevance", job_post: "b0000000-0000-4000-8000-000000000001" });

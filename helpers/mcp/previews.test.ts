@@ -4,12 +4,14 @@
  * call would fail anyway.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { applyProfileUpdates, loadProfileUpdateOffer } from "@/helpers/user/profile-update-offers";
 import { createSupabaseMock, type SupabaseMock } from "@/test/utils/supabase-mock";
 import { toolContext } from "@/test/utils/tools";
 import { canonicalizeLocations } from "@/helpers/locations/aliases";
 import { previewAgentApplication } from "@/helpers/applications/preview-agent-application";
 import type { AgentToolContext } from "@/helpers/agent/tools/shared";
 import {
+  previewApplyProfileUpdates,
   previewApplySuggestions,
   previewCompleteOnboarding,
   previewCreateResume,
@@ -22,6 +24,10 @@ import {
 } from "./previews";
 
 vi.mock("@/helpers/locations/aliases", () => ({ canonicalizeLocations: vi.fn() }));
+vi.mock("@/helpers/user/profile-update-offers", () => ({
+  loadProfileUpdateOffer: vi.fn(),
+  applyProfileUpdates: vi.fn(),
+}));
 vi.mock("@/helpers/applications/preview-agent-application", () => ({ previewAgentApplication: vi.fn() }));
 
 const JOB_ID = "11111111-1111-4111-8111-111111111111";
@@ -265,6 +271,7 @@ describe("previewCompleteOnboarding", () => {
         { label: "Work style", value: "Remote" },
         { label: "Company size", value: "Small (1-50)" },
         { label: "Resume", value: "Ada CV" },
+        { label: "Bonus", value: "Finishing adds 5 credits" },
       ],
     });
     // No resumeId: the primary resume, as the tool picks it.
@@ -302,6 +309,57 @@ describe("previewCompleteOnboarding", () => {
   });
 });
 
+describe("previews with the setup draft and phone (OB-REQ-060)", () => {
+  const input = {
+    fullName: "Ada Lovelace",
+    desiredRoles: ["Frontend Engineer"],
+    jobTypes: ["Fulltime"],
+    salaryCurrency: "INR",
+    minSalary: 100000,
+    preferredLocations: ["Bangalore"],
+    experienceYears: 4,
+    topSkills: ["React"],
+  };
+
+  it("shows what finishing would save, including what was confirmed earlier", async () => {
+    supabase.queue("user_info", { data: { filled: false }, error: null });
+    supabase.queue("resumes", { data: { name: "Ada CV", content: "…", parsing_failed: false }, error: null });
+    supabase.queue("applicant_onboarding", {
+      data: {
+        draft: { phone: "+919876543210", github_url: "https://github.com/suggested" },
+        suggested: ["github_url"],
+        bonus_eligible: true,
+        bonus_granted_at: null,
+      },
+      error: null,
+    });
+
+    const preview = await previewCompleteOnboarding(ctx, input);
+
+    const labels = preview.ok ? preview.details.map((d) => d.label) : [];
+    expect(preview.ok && preview.details).toContainEqual({ label: "Phone", value: "+919876543210" });
+    expect(labels).not.toContain("GitHub");
+    expect(labels).toContain("Bonus");
+    expect(writes()).toEqual([]);
+  });
+
+  it("shows a phone change as old to new", async () => {
+    supabase.queue("applicant_contacts", { data: { phone: "+919876543210" }, error: null });
+
+    expect(await previewUpdatePreferences(ctx, { phone: "" })).toEqual({
+      ok: true,
+      summary: "Update your job preferences?",
+      details: [{ label: "Phone", value: "+919876543210 → not set" }],
+    });
+    expect(supabase.callsFor("user_info")).toHaveLength(0);
+    expect(writes()).toEqual([]);
+  });
+
+  it("refuses a number that can't be saved", async () => {
+    expect(await previewUpdatePreferences(ctx, { phone: "98765" })).toMatchObject({ ok: false });
+  });
+});
+
 describe("previewRemoveTrackedApplication (AT-REQ-052)", () => {
   const ID = "33333333-3333-4333-8333-333333333333";
 
@@ -323,5 +381,61 @@ describe("previewRemoveTrackedApplication (AT-REQ-052)", () => {
   it("errors for an id that isn't the user's", async () => {
     supabase.queue("tracked_applications", { data: null, error: null });
     expect(await previewRemoveTrackedApplication(ctx, { id: ID })).toEqual({ ok: false, error: "Application not found." });
+  });
+});
+
+describe("the profile update confirmation (OB-REQ-112)", () => {
+  const OFFER_ID = "44444444-4444-4444-8444-444444444444";
+  const OFFER = {
+    offerId: OFFER_ID,
+    resumeId: RESUME_ID,
+    resumeName: "New CV",
+    changes: [
+      { field: "top_skills" as const, added: ["Go", "Rust"], ticked: true },
+      { field: "experience_years" as const, from: 3, to: 5, ticked: false },
+      { field: "github_url" as const, from: null, to: "https://github.com/ada", ticked: true },
+    ],
+  };
+
+  beforeEach(() => {
+    vi.mocked(loadProfileUpdateOffer).mockReset();
+    vi.mocked(loadProfileUpdateOffer).mockResolvedValue(OFFER);
+  });
+
+  it("shows old → new for the chosen fields only, and writes nothing", async () => {
+    const preview = await previewApplyProfileUpdates(ctx, {
+      offerId: OFFER_ID,
+      fields: ["top_skills", "experience_years"],
+      skills: ["Rust"],
+    });
+
+    expect(preview).toMatchObject({ ok: true, summary: expect.stringContaining("New CV") });
+    const details = (preview as { details: { label: string; value: string }[] }).details;
+    expect(details.map((detail) => detail.label)).toEqual(["Skills", "Years of experience"]);
+    expect(details[0].value).toContain("Rust");
+    expect(details[0].value).not.toContain("Go");
+    expect(details[1].value).toMatch(/^3 → /);
+    expect(details[1].value).toContain("5");
+    expect(applyProfileUpdates).not.toHaveBeenCalled();
+    expect(writes()).toEqual([]);
+  });
+
+  it("shows an empty value as not set", async () => {
+    const preview = await previewApplyProfileUpdates(ctx, { offerId: OFFER_ID, fields: ["github_url"] });
+
+    expect((preview as { details: { value: string }[] }).details[0].value).toMatch(/^not set → /);
+  });
+
+  it.each([
+    ["nothing is pending", null, { fields: ["top_skills"] }],
+    ["another update is pending", { ...OFFER, offerId: "55555555-5555-4555-8555-555555555555" }, { fields: ["top_skills"] }],
+    ["none of the fields differ", OFFER, { fields: ["phone"] }],
+  ])("refuses instead of asking when %s", async (_name, offer, input) => {
+    vi.mocked(loadProfileUpdateOffer).mockResolvedValue(offer);
+
+    expect(await previewApplyProfileUpdates(ctx, { offerId: OFFER_ID, ...input })).toEqual({
+      ok: false,
+      error: expect.any(String),
+    });
   });
 });

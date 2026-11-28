@@ -4,6 +4,7 @@ import { readRef } from "@/helpers/careers/params";
 import { careersPath } from "@/helpers/careers/slug";
 import { readSourceTag } from "@/helpers/distribution/source-tag";
 import { careersApplyPath, jobApplyPath } from "@/helpers/jobs/apply-path";
+import { applicantOnboardingPath } from "@/helpers/user/home-path";
 import { getUserFromRequest } from "@/lib/supabase/get-user-from-request";
 import { createClient } from "@/lib/supabase/server";
 import type { TJobIdPageData } from "@/utils/types/jobs.types";
@@ -50,7 +51,11 @@ export async function loadApplyPage(
 
   const supabase = await createClient();
   const { data: info } = await supabase.from("user_info").select("filled").eq("user_id", user.id).maybeSingle();
-  if (!info?.filled) return { kind: "redirect", to: "/get-started" };
+  if (!info?.filled) {
+    // Back here (careers) or to the job once onboarded (OB-REQ-080).
+    const returnTo = careers ? careersApplyPath(careers.slug, jobId) : `/jobs/${jobId}`;
+    return { kind: "redirect", to: applicantOnboardingPath(returnTo) };
+  }
 
   const { data: existing } = await supabase
     .from("applications")

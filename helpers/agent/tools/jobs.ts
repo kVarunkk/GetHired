@@ -517,7 +517,10 @@ export function createJobTools(ctx: AgentToolContext) {
             }),
           );
           reportEmptyLocationSearch(ctx, "findRelevantJobs", filters?.locations, list);
-          return list;
+          // The saved feed comes back whole: keep the tool to its limit.
+          return "jobs" in list && list.jobs
+            ? { ...list, jobs: list.jobs.slice(0, limitOrDefault(limit)) }
+            : list;
         }),
     }),
 

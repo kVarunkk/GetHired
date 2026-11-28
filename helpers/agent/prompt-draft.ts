@@ -7,6 +7,8 @@
  * and picked up when /agent opens without one.
  */
 
+import { ONBOARDING_V2_ENABLED } from "@/helpers/user/onboarding-config";
+
 export const PROMPT_PARAM = "prompt";
 
 /** Where each role's agent lives: applicants at /agent, companies under /company. */
@@ -56,8 +58,9 @@ export function takePendingPrompt(): string {
 }
 
 /** Opens the agent ready to set up the user's profile (see ONBOARDING in system-prompt.ts). */
-export const ONBOARDING_PROMPT =
-  "Help me complete my onboarding. Ask me for the missing profile details a few at a time, then set up my profile.";
+export const ONBOARDING_PROMPT = ONBOARDING_V2_ENABLED
+  ? "Help me set up my profile. Start with my resume, then ask me only for what's missing."
+  : "Help me complete my onboarding. Ask me for the missing profile details a few at a time, then set up my profile.";
 
 /** Opens the agent ready to review and update an onboarded user's profile. */
 export const PROFILE_UPDATE_PROMPT =

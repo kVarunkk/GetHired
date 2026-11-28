@@ -141,27 +141,26 @@ type UserInfo = Database["public"]["Tables"]["user_info"]["Row"];
 
 export type ProfileFields = Pick<
   UserInfo,
-  | "desired_roles"
-  | "top_skills"
-  | "preferred_locations"
-  | "min_salary"
-  | "max_salary"
-  | "experience_years"
   | "linkedin_url"
   | "github_url"
-> & { hasResume: boolean };
+  | "work_style_preferences"
+  | "company_size_preference"
+  | "industry_preferences"
+  | "career_goals_short_term"
+>;
 
 const filled = (list: string[] | null) => (list?.length ?? 0) > 0;
 
-/** What improves matches, in the order the user should do it. */
+/**
+ * Optional improvements for after onboarding, in the order to offer them.
+ * Nothing onboarding requires is listed here (OB-REQ-035).
+ */
 export const PROFILE_CHECKS: { id: string; label: string; done: (p: ProfileFields) => boolean }[] = [
-  { id: "resume", label: "Upload your resume", done: (p) => p.hasResume },
-  { id: "roles", label: "Add the roles you want", done: (p) => filled(p.desired_roles) },
-  { id: "skills", label: "List your top skills", done: (p) => filled(p.top_skills) },
-  { id: "experience", label: "Add your years of experience", done: (p) => p.experience_years !== null },
-  { id: "locations", label: "Choose where you want to work", done: (p) => filled(p.preferred_locations) },
-  { id: "salary", label: "Set your salary expectations", done: (p) => p.min_salary !== null || p.max_salary !== null },
   { id: "links", label: "Link your LinkedIn or GitHub", done: (p) => Boolean(p.linkedin_url || p.github_url) },
+  { id: "work_style", label: "Say how you like to work", done: (p) => filled(p.work_style_preferences) },
+  { id: "company_size", label: "Pick a company size", done: (p) => Boolean(p.company_size_preference) },
+  { id: "industries", label: "Choose the industries you like", done: (p) => filled(p.industry_preferences) },
+  { id: "goals", label: "Describe your career goals", done: (p) => Boolean(p.career_goals_short_term) },
 ];
 
 export type ProfileProgress = { done: number; total: number; percent: number; missing: { id: string; label: string }[] };

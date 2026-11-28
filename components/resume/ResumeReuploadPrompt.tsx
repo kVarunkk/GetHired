@@ -6,6 +6,8 @@ import { useRouter } from "next/navigation";
 import { Loader2, Upload } from "lucide-react";
 import toast from "react-hot-toast";
 import { uploadResumeAction } from "@/app/actions/upload-resume-file";
+import { refreshSetupProgress } from "@/components/onboarding/refresh-setup-progress";
+import { askAboutProfileUpdate } from "@/components/profile-updates/ask-about-profile-update";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -52,6 +54,8 @@ export default function ResumeReuploadPrompt({
 
     if (result?.success) {
       toast.success("Resume updated.");
+      void refreshSetupProgress();
+      askAboutProfileUpdate({ resumeId: resume.id });
       if (onUploaded) onUploaded();
       else router.refresh();
     } else {

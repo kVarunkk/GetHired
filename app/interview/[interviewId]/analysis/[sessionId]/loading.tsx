@@ -1,11 +1,17 @@
-import { CardGridSkeleton, DocumentSkeleton, HeaderSkeleton, SkeletonPage } from "@/components/skeletons";
+import { AskBoxSkeleton, CardSkeleton, HeaderSkeleton, SkeletonPage } from "@/components/skeletons";
 
 export default function Loading() {
   return (
-    <SkeletonPage className="mx-auto max-w-4xl">
-      <HeaderSkeleton back />
-      <CardGridSkeleton count={3} lines={2} />
-      <DocumentSkeleton sections={3} />
+    <SkeletonPage>
+      <HeaderSkeleton back actions={1} />
+      <AskBoxSkeleton />
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+        <div className="grid content-start gap-4 lg:col-span-2">
+          <CardSkeleton lines={4} />
+          <CardSkeleton lines={6} />
+        </div>
+        <CardSkeleton lines={5} className="h-fit" />
+      </div>
     </SkeletonPage>
   );
 }

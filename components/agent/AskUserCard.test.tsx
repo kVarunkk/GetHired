@@ -170,3 +170,49 @@ describe("AskUserCard location questions", () => {
     expect(screen.getByText("Bengaluru, Remote")).toBeInTheDocument();
   });
 });
+
+describe("AskUserCard phone questions (OB-REQ-064)", () => {
+  const PHONE: AskUserInput = { questions: [{ question: "What's your phone number?", kind: "phone" }] };
+  const sendOne = () => screen.getByRole("button", { name: "Send answer" });
+
+  it("sends the full number with its country", async () => {
+    render(<AskUserCard input={PHONE} onComplete={onComplete} />);
+    expect(sendOne()).toBeDisabled();
+
+    // A pasted number with its code fills the country too.
+    await userEvent.click(screen.getByPlaceholderText("Phone number"));
+    await userEvent.paste("+91 98765 43210");
+    await userEvent.click(sendOne());
+
+    expect(onComplete).toHaveBeenCalledWith({
+      answers: [{ selected: [], phone: "+919876543210", phoneCountry: "IN" }],
+    });
+  });
+
+  it("can be left blank beside another answer, but not half-filled", async () => {
+    const input: AskUserInput = {
+      questions: [{ question: "Anything else?" }, { question: "Your phone number? (Optional)", kind: "phone" }],
+    };
+    render(<AskUserCard input={input} onComplete={onComplete} />);
+    const send = screen.getByRole("button", { name: "Send answers" });
+    await userEvent.type(screen.getByPlaceholderText("Type your answer"), "No");
+    expect(send).toBeEnabled();
+
+    const number = screen.getByPlaceholderText("Phone number");
+    await userEvent.type(number, "9876543210");
+    expect(send).toBeDisabled();
+
+    await userEvent.clear(number);
+    await userEvent.click(send);
+    expect(onComplete).toHaveBeenCalledWith({ answers: [{ selected: [], other: "No" }, { selected: [] }] });
+  });
+
+  it("doesn't guess a country, and can be skipped", async () => {
+    render(<AskUserCard input={PHONE} onComplete={onComplete} />);
+    await userEvent.type(screen.getByPlaceholderText("Phone number"), "9876543210");
+    expect(sendOne()).toBeDisabled();
+
+    await userEvent.click(screen.getByRole("button", { name: "Skip" }));
+    expect(onComplete).toHaveBeenCalledWith({ dismissed: true });
+  });
+});

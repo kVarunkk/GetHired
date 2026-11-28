@@ -14,6 +14,8 @@ import JobsFeedback from "./JobFeedback";
 import JobApplyBtn from "./JobApplyBtn";
 import JobPageDropdown from "./JobPageDropdown";
 import ProfileCompletionBanner from "./ProfileCompletionBanner";
+import JobSetupCard from "./onboarding/JobSetupCard";
+import { ONBOARDING_V2_ENABLED } from "@/helpers/user/onboarding-config";
 import JobDescriptionCard from "./JobDetailsCard";
 import AskAgentAboutJob from "./AskAgentAboutJob";
 import { Skeleton } from "./ui/skeleton";
@@ -64,6 +66,7 @@ export default function JobClientHydrator({ job }: { job: TJobIdPageData }) {
   const closesAt = jobClosingDate(job);
   const isCompanyUser = currentUserData?.role === "company";
   const onboardingComplete = currentUserData?.profile?.filled ?? false;
+  const needsSetup = Boolean(userId) && !onboardingComplete && !isCompanyUser;
 
   const isFavorited = !!currentUserData?.profile?.user_favorites?.some(
     (fav: { job_id: string }) => fav.job_id === jobData.id,
@@ -171,6 +174,8 @@ export default function JobClientHydrator({ job }: { job: TJobIdPageData }) {
                   </Link>
                 </Button>
               ))}
+
+            {ONBOARDING_V2_ENABLED && needsSetup && <JobSetupCard jobId={jobData.id} />}
           </div>
         )}
       </div>
@@ -243,9 +248,7 @@ export default function JobClientHydrator({ job }: { job: TJobIdPageData }) {
         </div>
       </div>
 
-      {userId && !onboardingComplete && !isCompanyUser && (
-        <ProfileCompletionBanner />
-      )}
+      {!ONBOARDING_V2_ENABLED && needsSetup && <ProfileCompletionBanner />}
     </>
   );
 }

@@ -201,6 +201,86 @@ export type Database = {
           },
         ]
       }
+      applicant_contacts: {
+        Row: {
+          phone: string
+          phone_country: string | null
+          phone_verified_at: string | null
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          phone: string
+          phone_country?: string | null
+          phone_verified_at?: string | null
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          phone?: string
+          phone_country?: string | null
+          phone_verified_at?: string | null
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      applicant_onboarding: {
+        Row: {
+          bonus_eligible: boolean
+          bonus_granted_at: string | null
+          completed_at: string | null
+          completed_surface: string | null
+          created_at: string
+          draft: Json
+          free_parses_used: number
+          last_reminder_at: string | null
+          reminders_sent: number
+          resume_id: string | null
+          suggested: string[]
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          bonus_eligible?: boolean
+          bonus_granted_at?: string | null
+          completed_at?: string | null
+          completed_surface?: string | null
+          created_at?: string
+          draft?: Json
+          free_parses_used?: number
+          last_reminder_at?: string | null
+          reminders_sent?: number
+          resume_id?: string | null
+          suggested?: string[]
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          bonus_eligible?: boolean
+          bonus_granted_at?: string | null
+          completed_at?: string | null
+          completed_surface?: string | null
+          created_at?: string
+          draft?: Json
+          free_parses_used?: number
+          last_reminder_at?: string | null
+          reminders_sent?: number
+          resume_id?: string | null
+          suggested?: string[]
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "applicant_onboarding_resume_id_fkey"
+            columns: ["resume_id"]
+            isOneToOne: false
+            referencedRelation: "resumes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       agent_sessions: {
         Row: {
           created_at: string
@@ -4355,6 +4435,47 @@ export type Database = {
           },
         ]
       }
+      profile_update_offers: {
+        Row: {
+          created_at: string
+          extracted: Json
+          id: string
+          resume_id: string
+          resume_revision: number
+          status: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          extracted: Json
+          id?: string
+          resume_id: string
+          resume_revision: number
+          status?: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          extracted?: Json
+          id?: string
+          resume_id?: string
+          resume_revision?: number
+          status?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "profile_update_offers_resume_id_fkey"
+            columns: ["resume_id"]
+            isOneToOne: false
+            referencedRelation: "resumes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       resume_review_applied: {
         Row: {
           applied_at: string
@@ -5708,6 +5829,10 @@ export type Database = {
         Args: { p_interview_id: string; p_kind: string; p_user_id: string }
         Returns: string
       }
+      claim_free_onboarding_parse: {
+        Args: { p_user_id: string }
+        Returns: boolean
+      }
       claim_mcp_confirmation: {
         Args: { p_code: string; p_digest: string }
         Returns: string
@@ -6004,14 +6129,6 @@ export type Database = {
         Returns: Json
       }
       get_company_funnel: { Args: never; Returns: Json }
-      get_company_metrics: {
-        Args: { company_id: string }
-        Returns: {
-          new_applicants_today: number
-          total_applicants: number
-          total_jobs: number
-        }[]
-      }
       get_feedback_summary: {
         Args: { p_application_id: string }
         Returns: Json
@@ -6694,6 +6811,10 @@ export type Database = {
         Returns: Json
       }
       redact_pii: { Args: { p_text: string }; Returns: string }
+      release_free_onboarding_parse: {
+        Args: { p_user_id: string }
+        Returns: undefined
+      }
       release_hold: {
         Args: {
           p_company_id: string

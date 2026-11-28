@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   answerComplete,
   askUserInputSchema,
+  recruiterAskUserInputSchema,
   askUserOutputSchema,
   askUserResultForModel,
   outputFitsInput,
@@ -58,6 +59,31 @@ describe("answerComplete", () => {
     expect(answerComplete(free, { selected: [], other: "Five" })).toBe(true);
     expect(answerComplete(free, { selected: [0] })).toBe(false);
     expect(answerComplete(free, { selected: [] })).toBe(false);
+  });
+});
+
+describe("optional questions", () => {
+  const input = askUserInputSchema.parse({
+    questions: [
+      { question: "Your desired role?" },
+      { question: "Your LinkedIn URL?", optional: true },
+      { question: "Where else?", kind: "locations", optional: true },
+    ],
+  });
+  const output = { answers: [{ selected: [], other: "Engineer" }, { selected: [] }, { selected: [] }] };
+
+  it("can be left blank, and the model is told", () => {
+    expect(outputFitsInput(input, output)).toBe(true);
+    expect(askUserResultForModel(input, output)).toContain("left this optional question blank");
+  });
+
+  it("doesn't let a required question be blank", () => {
+    expect(outputFitsInput(input, { answers: [{ selected: [] }, ...output.answers.slice(1)] })).toBe(false);
+  });
+
+  it("is in the recruiter's schema too", () => {
+    const parsed = recruiterAskUserInputSchema.parse({ questions: [{ question: "A note?", optional: true }] });
+    expect(parsed.questions[0].optional).toBe(true);
   });
 });
 
@@ -174,5 +200,44 @@ describe("askUserInputSchema: bare strings", () => {
     };
     expect(schema.properties.questions.items.type).toBe("object");
     expect(schema.properties.questions.items.properties.options.items.type).toBe("object");
+  });
+});
+
+describe("phone questions (OB-REQ-064)", () => {
+  const input = askUserInputSchema.parse({ questions: [{ question: "Your phone number?", kind: "phone" }] });
+  const answer = (value: Record<string, unknown>) => ({
+    answers: [{ selected: [], ...value }],
+  });
+
+  it("takes a full number with its country", () => {
+    expect(outputFitsInput(input, answer({ phone: "+919876543210", phoneCountry: "IN" }) as never)).toBe(true);
+    expect(askUserResultForModel(input, answer({ phone: "+919876543210", phoneCountry: "IN" }) as never)).toContain(
+      "+919876543210",
+    );
+  });
+
+  it("can be left blank", () => {
+    expect(outputFitsInput(input, answer({}) as never)).toBe(true);
+    expect(askUserResultForModel(input, answer({}) as never)).toContain("left this optional question blank");
+  });
+
+  it.each([
+    ["a country without a number", { phoneCountry: "IN" }],
+    ["a number without a country code", { phone: "9876543210" }],
+    ["text instead", { other: "later" }],
+    ["an unknown country", { phone: "+919876543210", phoneCountry: "ZZ" }],
+  ])("refuses %s", (_label, value) => {
+    expect(outputFitsInput(input, answer(value) as never)).toBe(false);
+  });
+
+  it("refuses a phone on any other question", () => {
+    const text = askUserInputSchema.parse({ questions: [{ question: "Your name?" }] });
+    expect(outputFitsInput(text, answer({ other: "Ada", phone: "+919876543210" }) as never)).toBe(false);
+  });
+
+  it("is only in the applicant's schema", () => {
+    expect(
+      recruiterAskUserInputSchema.safeParse({ questions: [{ question: "Phone?", kind: "phone" }] }).success,
+    ).toBe(false);
   });
 });

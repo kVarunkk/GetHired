@@ -51,6 +51,8 @@ export type SearchJobsResult =
       data: AllJobWithRelations[];
       totalCount: number;
       nextCursor: string | null;
+      /** The relevance rerank failed, so `data` is in vector order. */
+      rerankFailed?: true;
     }
   | { ok: false; status: 401 | 402 | 404; error: string };
 
@@ -209,6 +211,20 @@ export async function searchJobs(
     }
     aiCredits = userData.ai_credits;
     userEmbedding = userData.embedding_new;
+
+    // Without its vector, a search matches nothing and would return every job.
+    // An error, not an empty list: the feed worker saves what it gets.
+    // `standard` reads the saved feed, so it needs none.
+    if (relevanceSearchType === "similar_jobs" && !jobEmbedding) {
+      return { ok: false, status: 404, error: "Similar jobs aren't available for this job yet." };
+    }
+    if (
+      (relevanceSearchType === "job_digest" ||
+        relevanceSearchType === "job_digest_with_suggestions") &&
+      !userEmbedding
+    ) {
+      return { ok: false, status: 404, error: "User profile embedding not found." };
+    }
   }
 
   if (
@@ -265,7 +281,7 @@ export async function searchJobs(
 
   // only used if relevanceSearchType is job_digest, similar_jobs or job_digest_with_suggestions.
   trace.stage = "rerank_jobs";
-  const { initialJobs, totalCount } = await rerankJobsIfApplicable(supabase, {
+  const { initialJobs, totalCount, rerankFailed } = await rerankJobsIfApplicable(supabase, {
     initialJobs: data,
     initialCount: count,
     userId,
@@ -276,5 +292,11 @@ export async function searchJobs(
     cursor: params.cursor,
   });
 
-  return { ok: true, data: initialJobs, totalCount, nextCursor };
+  return {
+    ok: true,
+    data: initialJobs,
+    totalCount,
+    nextCursor,
+    ...(rerankFailed ? { rerankFailed } : {}),
+  };
 }

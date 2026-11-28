@@ -44,6 +44,42 @@ function renderSelector() {
   );
 }
 
+describe("a picked Word file (OB-REQ-126)", () => {
+  const showFile = (file: File) =>
+    render(
+      <ResumeSourceSelector
+        existingResumes={[]}
+        selectedId={null}
+        onSelectExisting={vi.fn()}
+        file={file}
+        onFileChange={vi.fn()}
+        view="upload"
+      />,
+    );
+
+  beforeEach(() => {
+    URL.createObjectURL = vi.fn(() => "blob:local");
+    URL.revokeObjectURL = vi.fn();
+  });
+
+  it("shows its name and a download made in the browser", () => {
+    showFile(new File(["x"], "cv.docx"));
+
+    expect(screen.getByText("cv.docx")).toBeInTheDocument();
+    const link = screen.getByRole("link", { name: "Download" });
+    expect(link).toHaveAttribute("href", "blob:local");
+    expect(link).toHaveAttribute("download", "cv.docx");
+    expect(createSignedUrl).not.toHaveBeenCalled();
+  });
+
+  it("keeps the preview for a PDF", () => {
+    showFile(new File(["x"], "cv.pdf"));
+
+    expect(screen.getByText("file:blob:local")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Download" })).toBeNull();
+  });
+});
+
 describe("ResumeSourceSelector preview", () => {
   beforeEach(() => {
     createSignedUrl.mockReset();

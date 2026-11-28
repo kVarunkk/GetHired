@@ -39,6 +39,7 @@ import { RESUME_SHORTLIST_MAX, shortlistResumes } from "@/helpers/resume-review/
 import { deductUserCreditsHelper } from "@/helpers/ai/deduct-user-credits";
 import { TAICredits, type TResumeRowContent } from "@/utils/types";
 import { agentTelemetry } from "../telemetry";
+import { profileUpdateNote } from "./profile-update-note";
 import { pastedByUser } from "./request-intent";
 import {
   AgentToolContext,
@@ -238,12 +239,20 @@ export function createResumeTools(ctx: AgentToolContext) {
       execute: ({ resumeId }) =>
         withToolErrors(ctx, "setPrimaryResume", async () => {
           // The ownership check is part of the same statement (set_primary_resume).
-          const result = await setPrimaryResume(ctx.user, resumeId);
+          const result = await setPrimaryResume(ctx.user, resumeId, { askAs: ctx.surface });
           if (!result.success) return { error: result.error };
 
-          return result.refresh === "unchanged"
-            ? { resumeId, isPrimary: true, matches: "It was already the primary resume, so nothing changed." }
-            : { resumeId, isPrimary: true, matches: profileRefreshMessage(result.refresh) };
+          if (result.refresh === "unchanged") {
+            return { resumeId, isPrimary: true, matches: "It was already the primary resume, so nothing changed." };
+          }
+          return {
+            resumeId,
+            isPrimary: true,
+            matches: profileRefreshMessage(result.refresh),
+            ...(result.profileUpdate
+              ? { profileUpdate: profileUpdateNote(result.profileUpdate, ctx.surface, "changed") }
+              : {}),
+          };
         }),
     }),
 

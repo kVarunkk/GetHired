@@ -1,10 +1,11 @@
-import { FormSkeleton, HeaderSkeleton, SkeletonPage } from "@/components/skeletons";
+import { CardSkeleton, HeaderSkeleton, SkeletonPage } from "@/components/skeletons";
 
 export default function Loading() {
   return (
-    <SkeletonPage className="max-w-4xl">
+    <SkeletonPage className="mb-0 pb-0">
       <HeaderSkeleton back />
-      <FormSkeleton fields={7} />
+      <CardSkeleton lines={10} />
+      <CardSkeleton lines={4} />
     </SkeletonPage>
   );
 }

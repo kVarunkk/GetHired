@@ -135,6 +135,7 @@ describe("rerankJobsIfApplicable", () => {
     const result = await run();
 
     expect(result.initialJobs.map((j) => j.id)).toEqual(["j1", "j2", "j3"]);
+    expect(result.rerankFailed).toBe(true);
     expect(reportError).toHaveBeenCalled();
   });
 });

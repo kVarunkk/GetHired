@@ -150,6 +150,7 @@ const cases: [string, Record<string, unknown>, (() => void)?][] = [
       error: null,
     });
   }],
+  ["get_profile_update_offer", {}],
   ["export_resume", { resumeId: RESUME_ID }, () => {
     supabase.queue("resumes", { data: { id: RESUME_ID, name: "Main" }, error: null });
   }],

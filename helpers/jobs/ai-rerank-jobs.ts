@@ -10,6 +10,8 @@ import {
 interface RerankResult {
   initialJobs: AllJobWithRelations[];
   totalCount: number;
+  /** The rerank was tried and failed: these are in vector order, unfiltered. */
+  rerankFailed?: true;
 }
 
 /**
@@ -154,6 +156,7 @@ export async function rerankJobsIfApplicable(
     }
   } catch (e) {
     reportError("Error during AI rerank:", e);
+    return { initialJobs, totalCount: initialCount, rerankFailed: true };
   }
 
   return { initialJobs: finalJobs, totalCount: finalCount };

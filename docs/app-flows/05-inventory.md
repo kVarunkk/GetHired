@@ -38,11 +38,12 @@ flowchart LR
   CI --> CS
 ```
 
-## Tables (66) and views (2)
+## Tables (69) and views (2)
 
 | Flow | Tables |
 |---|---|
 | P2 Auth / identity | `user_info`, `invitations`, `waitlist`, `feedbacks` |
+| A1 Onboarding | `applicant_onboarding` (draft and free parses), `applicant_contacts` (phone), `profile_update_offers` |
 | P4 Ingestion | `all_jobs`, `all_jobs_archive`, `scraper_state` (written by the scraper, not the app) |
 | A2 Discovery | `countries_and_cities`, `location_aliases`, `flat_locations` (view), `user_relevant_jobs`, `bookmarks` (job alerts, ≤ 5 active) |
 | A3 Job page | `user_favorites`, `user_favorites_companies`, `job_feedback` |
@@ -67,6 +68,7 @@ flowchart LR
 
 | Flow | RPCs |
 |---|---|
+| A1 | `complete_applicant_onboarding`, `claim_free_onboarding_parse`, `release_free_onboarding_parse` |
 | A2 / A3 | `match_all_jobs_test`, `get_masked_job_urls`, `get_unique_companies`, `search_job_companies`, `get_unique_locations`, `match_all_companies`, `get_unique_companies_company_info`, `get_unique_locations_company_info` |
 | A10 credits | `deduct_user_credits`, `deduct_interview_session_credits`, `fulfil_payment` |
 | A7 practice | `reserve_interview_session`, `activate_interview_session`, `heartbeat_interview_session`, `release_interview_session`, `finalize_interview_analysis_session` |
@@ -142,6 +144,7 @@ flowchart LR
 |---|---|
 | P1/P2 | `/auth/callback`, `/auth/confirm`, `/api/current-user` |
 | P4 | `/api/update-embedding/gemini/job` |
+| A1 | `/api/onboarding-reminders/unsubscribe/[token]` (one-click POST; the page is `/unsubscribe/onboarding/[token]`, both public) |
 | P5 | `/api/oauth/decision`, `/api/user/profile` |
 | P6 | `/api/extension/ensure-user`, `/api/extension/generate-answer` |
 | P7 | `/md/[...path]` (markdown pages, reached by the middleware rewrite of `*.md`) |
@@ -162,7 +165,8 @@ flowchart LR
 |---|---|
 | P1/P2 | `sign-up-email`, `reset-password-email`, `update-user-metadata`, `clear-router-cache`, `send-invite-credit-email`, `invitations/mark-invite-dialogs-shown`, `send-promotion-email` |
 | P3 shared | `update-owned-item`, `delete-owned-item` (rename / delete the user's own resumes, reviews, interviews), `submit-feedback` |
-| A1 | `submit-onboarding`, `upload-resume-file` |
+| A1 | `submit-onboarding`, `upload-resume-file`, `onboarding/{save-onboarding-draft,choose-onboarding-resume,check-onboarding-resume,get-onboarding-offers,get-setup-checklist,unsubscribe-reminders}` |
+| A1/A5 profile updates | `onboarding/{prepare,preview,load,apply,dismiss}-profile-update` |
 | A2/A3 | `summarize-job`, `jobs-feedback`, `relevant-jobs-update`, `job-alerts/{create,update,delete}-job-alert`, `job-alerts/pause-job-alert-from-email`, `favorites/set-favorite`, `revalidate-path`, `revalidate-tag` |
 | A4 | `submit-application`, `deduct-application-credits`, `applications/track-external-application`, `set-external-application-status`, `remove-external-application`, `preview-agent-application`, `applications/attachments` |
 | A5/A6 | `retry-resume-parsing`, `set-primary-resume`, `create-resume-review`, `resume-review/update-review-jd`, `resume-review/link-review-resume`, `mark-review-analysis-failed`, `send-resume-status-email`, `send-review-status-email` |

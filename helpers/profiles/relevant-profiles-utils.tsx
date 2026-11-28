@@ -128,6 +128,8 @@ export async function processJobPostingRelevance(
     }
 
     const json = await response.json();
+    // Vector order with no scores would overwrite the stored matches.
+    if (json.rerankFailed) throw new Error("Reranking the profiles failed.");
     const profiles: AllProfileWithRelations[] = json.data || [];
     const matchScores: Record<string, ProfileMatchScores> =
       json.matchScores || {};

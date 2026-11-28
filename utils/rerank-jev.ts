@@ -10,6 +10,8 @@ import {
   ProfileMatchScores,
 } from "./types";
 import { typeSafeAi } from "@ai-sdk/typesafe-ai";
+import { reportError } from "@/helpers/posthog/report-error";
+import { buildCandidateFields } from "@/utils/rerank-candidate";
 
 type EvaluationResultAnswers<T extends RerankMode> =
   T extends "relevant_profiles"
@@ -104,12 +106,26 @@ export async function rerankWithJev<
   }> = [];
   const scoresById: Record<string, ProfileMatchScores> = {};
 
+  // A failed evaluation says nothing about the item. When most of them fail,
+  // the order means nothing: throw, so nobody is charged and callers keep what
+  // they had. Otherwise the unscored items follow the scored ones.
+  const failures = evaluatedItems.filter((each) => !each.success);
+  if (failures.length > 0) {
+    if (failures.length * 2 > evaluatedItems.length) {
+      throw new Error(
+        `Reranking failed for ${failures.length} of ${evaluatedItems.length} items.`,
+        { cause: failures[0].error },
+      );
+    }
+    reportError(
+      `[rerank] couldn't score ${failures.length} of ${evaluatedItems.length} items`,
+      failures[0].error,
+    );
+  }
+
   // 2. Process scores programmatically
   for (const evaluated of evaluatedItems) {
-    if (!evaluated.success) {
-      filtered_out_ids.push(evaluated.itemId);
-      continue;
-    }
+    if (!evaluated.success) continue;
 
     const scores = evaluated.scores as EvaluationResultAnswers<typeof type>;
 
@@ -199,7 +215,9 @@ export async function rerankWithJev<
   validEvaluations.sort((a, b) => b.aggregateScore - a.aggregateScore);
 
   return {
-    reranked_job_ids: validEvaluations.map((item) => item.id),
+    reranked_job_ids: validEvaluations
+      .map((item) => item.id)
+      .concat(failures.map((item) => item.itemId)),
     filtered_out_ids,
     ...(isProfileRerank ? { scores: scoresById } : {}),
   };
@@ -212,24 +230,7 @@ function buildJobEvaluationState(
   job: AllJobWithRelations,
 ) {
   return {
-    reference: {
-      desiredRoles: candidate.preferences.desired_roles,
-      skills:
-        candidate.skillsText +
-        (candidate.preferences.top_skills?.join(", ") ?? ""),
-      experienceText: candidate.experienceText,
-      yearsOfExperience: candidate.preferences.experience_years,
-      preferredLocations: candidate.preferences.preferred_locations,
-      salaryRange: `${candidate.preferences.min_salary} - ${candidate.preferences.max_salary}`,
-      visaRequired: candidate.preferences.visa_sponsorship_required
-        ? "Yes"
-        : "No",
-      projects: candidate.projectsText,
-      workStyle: candidate.preferences.work_style_preferences,
-      jobType: candidate.preferences.job_type,
-      companySizePref: candidate.preferences.company_size_preference,
-      careerGoals: `${candidate.preferences.career_goals_short_term} | ${candidate.preferences.career_goals_long_term}`,
-    },
+    reference: buildCandidateFields(candidate),
     target: {
       id: job.id,
       title: job.job_name,
@@ -256,24 +257,7 @@ function buildProfileEvaluationState(
       salaryRange: job.salary_range,
       locations: job.location,
     },
-    target: {
-      desiredRoles: candidate.preferences.desired_roles,
-      skills:
-        candidate.skillsText +
-        (candidate.preferences.top_skills?.join(", ") ?? ""),
-      experienceText: candidate.experienceText,
-      yearsOfExperience: candidate.preferences.experience_years,
-      preferredLocations: candidate.preferences.preferred_locations,
-      salaryRange: `${candidate.preferences.min_salary} - ${candidate.preferences.max_salary}`,
-      visaRequired: candidate.preferences.visa_sponsorship_required
-        ? "Yes"
-        : "No",
-      projects: candidate.projectsText,
-      workStyle: candidate.preferences.work_style_preferences,
-      jobType: candidate.preferences.job_type,
-      companySizePref: candidate.preferences.company_size_preference,
-      careerGoals: `${candidate.preferences.career_goals_short_term} | ${candidate.preferences.career_goals_long_term}`,
-    },
+    target: buildCandidateFields(candidate),
   };
 }
 
@@ -296,7 +280,7 @@ function buildSimilarJobsEvaluationState(
       description: candidateJob.description?.slice(0, 2000),
       experienceRequired: candidateJob.experience,
       salaryRange: candidateJob.salary_range,
-      locations: referenceJob.locations,
+      locations: candidateJob.locations,
     },
   };
 }

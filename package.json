@@ -12,7 +12,7 @@
     "eval:agent-search": "vitest run -c evals/agent-search/vitest.config.mts",
     "build:emails": "email build",
     "dev:emails": "email dev",
-    "postinstall": "patch-package"
+    "postinstall": "patch-package --error-on-fail"
   },
   "dependencies": {
     "@ai-sdk/google": "^4.0.50",

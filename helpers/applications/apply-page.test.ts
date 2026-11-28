@@ -64,9 +64,20 @@ describe("loadApplyPage (APT-002, AP-REQ-011)", () => {
     });
   });
 
-  it("sends an applicant who hasn't finished onboarding to /get-started", async () => {
+  it("sends an applicant who hasn't finished onboarding to /get-started, to come back to the job", async () => {
     setDb(false);
-    expect(await load()).toEqual({ kind: "redirect", to: "/get-started" });
+    expect(await load()).toEqual({
+      kind: "redirect",
+      to: `/get-started?returnTo=${encodeURIComponent(`/jobs/${JOB_ID}`)}`,
+    });
+  });
+
+  it("brings a careers applicant back to the careers apply page after onboarding (OB-REQ-080)", async () => {
+    setDb(false);
+    expect(await load("ref=x", { slug: "acme" })).toEqual({
+      kind: "redirect",
+      to: `/get-started?returnTo=${encodeURIComponent(`/careers/acme/jobs/${JOB_ID}/apply`)}`,
+    });
   });
 
   it("sends an applicant who already applied to the job page", async () => {

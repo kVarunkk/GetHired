@@ -8,6 +8,7 @@ import { updateUserEmbedding } from "@/helpers/user/update-user-embedding";
 import { flushAfter } from "@/test/utils/after";
 import { createSupabaseMock, type SupabaseMock } from "@/test/utils/supabase-mock";
 import { PostHogEvent, TAICredits } from "@/utils/types";
+import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { resumeFromUpload } from "./resume-from-upload";
 
 vi.mock("@/helpers/resume/parse-resume", async (original) => ({
@@ -286,5 +287,102 @@ describe("resumeFromUpload (RE-REQ-010)", () => {
     expect(event).not.toContain(SECRET);
     expect(event).not.toContain("Lost line");
     expect(event).not.toContain("Ada");
+  });
+});
+
+describe("resumeFromUpload: free onboarding parses (OB-REQ-006)", () => {
+  const rpcs = () => db.calls.filter((call) => call.kind === "rpc").map((call) => call.target);
+  const claimed = (value: boolean) => db.queueRpc("claim_free_onboarding_parse", { data: value, error: null });
+  const free = () => resumeFromUpload(db.client, USER, file(), { freeOnboardingParse: true });
+  const saved = () => db.queue("resumes", { data: { id: "r1" }, error: null });
+
+  beforeEach(() => {
+    vi.mocked(createServiceRoleClient).mockReturnValue(db.client);
+  });
+
+  it("is free with no credits left, and says so", async () => {
+    seed({ credits: 0 });
+    saved();
+    claimed(true);
+
+    expect(await free()).toEqual({ ok: true, resumeId: "r1", free: true });
+    expect(deductUserCreditsHelper).not.toHaveBeenCalled();
+    expect(rpcs()).toEqual(["claim_free_onboarding_parse"]);
+  });
+
+  it("claims the slot before the model call", async () => {
+    seed();
+    saved();
+    claimed(true);
+    let claimedFirst = false;
+    vi.mocked(parseResumeUpload).mockImplementation(async () => {
+      claimedFirst = rpcs().includes("claim_free_onboarding_parse");
+      return PARSED;
+    });
+
+    await free();
+
+    expect(claimedFirst).toBe(true);
+  });
+
+  it("charges when there's no slot left, or the user is onboarded", async () => {
+    seed();
+    saved();
+    claimed(false);
+
+    expect(await free()).toEqual({ ok: true, resumeId: "r1" });
+    expect(deductUserCreditsHelper).toHaveBeenCalled();
+  });
+
+  it("still needs the balance without a slot", async () => {
+    seed({ credits: 0 });
+    claimed(false);
+
+    expect(await free()).toMatchObject({ ok: false, error: expect.stringMatching(/credits/i) });
+    expect(parseResumeUpload).not.toHaveBeenCalled();
+  });
+
+  it("charges when the claim itself fails, as before the migration", async () => {
+    seed();
+    saved();
+    db.queueRpc("claim_free_onboarding_parse", { data: null, error: { message: "function does not exist" } });
+
+    await free();
+
+    expect(deductUserCreditsHelper).toHaveBeenCalled();
+    expect(reportError).toHaveBeenCalled();
+  });
+
+  it.each([
+    ["the file can't be read", new ResumeParseError("Unreadable")],
+    ["the model fails", new Error("model down")],
+  ])("releases the slot when %s", async (_label, failure) => {
+    seed();
+    claimed(true);
+    vi.mocked(parseResumeUpload).mockRejectedValue(failure);
+
+    await free().catch(() => null);
+
+    expect(rpcs()).toContain("release_free_onboarding_parse");
+    expect(deductUserCreditsHelper).not.toHaveBeenCalled();
+  });
+
+  it("releases the slot when the save fails", async () => {
+    seed();
+    db.queue("resumes", { data: null, error: { message: "no" } });
+    claimed(true);
+
+    expect(await free()).toMatchObject({ ok: false });
+    expect(rpcs()).toContain("release_free_onboarding_parse");
+  });
+
+  it("claims nothing unless the caller asks", async () => {
+    seed();
+    saved();
+
+    await resumeFromUpload(db.client, USER, file());
+
+    expect(rpcs()).toEqual([]);
+    expect(deductUserCreditsHelper).toHaveBeenCalled();
   });
 });

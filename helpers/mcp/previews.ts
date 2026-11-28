@@ -10,6 +10,11 @@ import { previewJobAlert, type JobAlertPreview, type JobAlertTool } from "@/help
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { canonicalizeLocations } from "@/helpers/locations/aliases";
 import { PREFERENCE_COLUMNS } from "@/helpers/agent/tools/profile";
+import { finishingValues, toInputFields, toProfileColumns } from "@/helpers/agent/tools/onboarding";
+import { contactChange } from "@/helpers/user/applicant-contact";
+import { bonusOffered, ONBOARDING_BONUS_CREDITS } from "@/helpers/user/onboarding-config";
+import { loadProfileUpdateOffer } from "@/helpers/user/profile-update-offers";
+import { PROFILE_UPDATE_LABELS, selectedChanges, type ProfileUpdateSelection } from "@/helpers/user/profile-updates";
 import type { AgentToolContext } from "@/helpers/agent/tools/shared";
 import { previewResumeEdit, type ResumeEditTool } from "@/helpers/resumes/preview-resume-edit";
 import { wrapInSandbox } from "@/helpers/ai/security";
@@ -51,7 +56,10 @@ const FIELD_LABELS: Record<string, string> = {
   careerGoalsShortTerm: "Short-term goals",
   careerGoalsLongTerm: "Long-term goals",
   visaSponsorshipRequired: "Visa sponsorship required",
+  phone: "Phone",
 };
+
+const PHONE_NOT_SAVED = "(won't be saved: it needs the country code)";
 
 export function display(value: unknown): string {
   if (value === undefined || value === null || value === "") return "not set";
@@ -184,29 +192,42 @@ export const previewUpdatePreferences: McpPreviewBuilder = async (ctx, input) =>
   const fields = Object.keys(after).filter(
     (field): field is keyof typeof PREFERENCE_COLUMNS => field in PREFERENCE_COLUMNS,
   );
-
-  const { data: profile, error } = await ctx.supabase
-    .from("user_info")
-    .select(fields.map((field) => PREFERENCE_COLUMNS[field]).join(", "))
-    .eq("user_id", ctx.user.id)
-    .maybeSingle();
-  if (error) throw error;
-  if (!profile) {
-    return {
-      ok: false,
-      error: "Profile not found. Ask the user to complete onboarding with complete_onboarding.",
-    };
+  const contact = contactChange({ phone: input.phone, phone_country: input.phoneCountry });
+  if (input.phone && !contact) {
+    return { ok: false, error: "That phone number can't be saved. Ask for it with its country code." };
   }
 
-  const before = profile as unknown as Record<string, unknown>;
-  return {
-    ok: true,
-    summary: "Update your job preferences?",
-    details: fields.map((field) => ({
-      label: FIELD_LABELS[field],
-      value: `${display(before[PREFERENCE_COLUMNS[field]])} → ${display(after[field])}`,
-    })),
-  };
+  let before: Record<string, unknown> = {};
+  if (fields.length > 0) {
+    const { data: profile, error } = await ctx.supabase
+      .from("user_info")
+      .select(fields.map((field) => PREFERENCE_COLUMNS[field]).join(", "))
+      .eq("user_id", ctx.user.id)
+      .maybeSingle();
+    if (error) throw error;
+    if (!profile) {
+      return {
+        ok: false,
+        error: "Profile not found. Ask the user to complete onboarding with complete_onboarding.",
+      };
+    }
+    before = profile as unknown as Record<string, unknown>;
+  }
+
+  const details = fields.map((field) => ({
+    label: FIELD_LABELS[field],
+    value: `${display(before[PREFERENCE_COLUMNS[field]])} → ${display(after[field])}`,
+  }));
+  if (contact) {
+    const { data: saved, error } = await ctx.supabase
+      .from("applicant_contacts")
+      .select("phone")
+      .eq("user_id", ctx.user.id)
+      .maybeSingle();
+    if (error) throw error;
+    details.push({ label: FIELD_LABELS.phone, value: `${display(saved?.phone)} → ${display(contact.phone)}` });
+  }
+  return { ok: true, summary: "Update your job preferences?", details };
 };
 
 export const previewCompleteOnboarding: McpPreviewBuilder = async (ctx, input) => {
@@ -243,17 +264,59 @@ export const previewCompleteOnboarding: McpPreviewBuilder = async (ctx, input) =
   const problem = resumeProblem(resume);
   if (problem) return { ok: false, error: problem };
 
-  if (Array.isArray(fields.preferredLocations)) {
-    fields.preferredLocations = await canonicalizeLocations(fields.preferredLocations as string[]);
+  const { data: row, error: rowError } = await ctx.supabase
+    .from("applicant_onboarding")
+    .select("draft, suggested, bonus_eligible, bonus_granted_at")
+    .eq("user_id", ctx.user.id)
+    .maybeSingle();
+  if (rowError) throw rowError;
+  // What finishing saves: these values over what was confirmed and saved before.
+  const values = toInputFields(finishingValues(toProfileColumns(fields), row));
+  if (Array.isArray(values.preferredLocations)) {
+    values.preferredLocations = await canonicalizeLocations(values.preferredLocations as string[]);
   }
+  if (typeof values.phone === "string" && !contactChange({ phone: values.phone })) {
+    values.phone = `${values.phone} ${PHONE_NOT_SAVED}`;
+  }
+  // No row yet means nothing has been granted.
+  const bonus = bonusOffered(row ? row.bonus_eligible && !row.bonus_granted_at : true);
   return {
     ok: true,
     summary: "Set up your profile with these details?",
     details: [
-      ...Object.entries(fields)
-        .filter(([field, value]) => field in FIELD_LABELS && value !== undefined)
-        .map(([field, value]) => ({ label: FIELD_LABELS[field], value: display(value) })),
+      ...Object.keys(FIELD_LABELS)
+        .filter((field) => values[field] !== undefined)
+        .map((field) => ({ label: FIELD_LABELS[field], value: display(values[field]) })),
       { label: "Resume", value: resume.name ?? "Your resume" },
+      ...(bonus ? [{ label: "Bonus", value: `Finishing adds ${ONBOARDING_BONUS_CREDITS} credits` }] : []),
     ],
+  };
+};
+
+/**
+ * Old → new for the chosen fields, from the stored offer (OB-REQ-112). Reads
+ * only. The new values are the resume's text, so they're delimited as data.
+ */
+export const previewApplyProfileUpdates: McpPreviewBuilder = async (ctx, input) => {
+  const { offerId, fields, skills } = input as { offerId: string } & ProfileUpdateSelection;
+  const offer = await loadProfileUpdateOffer(ctx.user);
+  if (offer?.offerId !== offerId) {
+    return { ok: false, error: "That profile update isn't waiting any more. Check get_profile_update_offer." };
+  }
+  const taken = selectedChanges(offer.changes, { fields, skills });
+  if (!taken.length) {
+    return { ok: false, error: "None of those differ from the profile. Check get_profile_update_offer." };
+  }
+  const fromResume = (value: unknown) => wrapInSandbox("from_resume", String(value));
+  return {
+    ok: true,
+    summary: `Update your profile from ${offer.resumeName ?? "your main resume"}?`,
+    details: taken.map((change) => ({
+      label: PROFILE_UPDATE_LABELS[change.field],
+      value:
+        change.field === "top_skills"
+          ? `Add ${fromResume(change.added.join(", "))}`
+          : `${display(change.from)} → ${fromResume(change.to)}`,
+    })),
   };
 };
