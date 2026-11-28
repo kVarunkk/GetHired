@@ -43,6 +43,19 @@ describe("processUserRelevance", () => {
     expect(sendEmail).not.toHaveBeenCalled();
   });
 
+  it("keeps the stored feed when the rerank failed", async () => {
+    fetchMock.mockResolvedValue(
+      new Response(JSON.stringify({ data: [{ id: "j1" }], rerankFailed: true }), { status: 200 }),
+    );
+
+    const result = await processUserRelevance(USER_ID, true);
+
+    expect(result).toMatchObject({ success: false });
+    expect(supabase.callsFor("user_relevant_jobs")).toHaveLength(0);
+    expect(statusWrites()).toHaveLength(0);
+    expect(sendEmail).not.toHaveBeenCalled();
+  });
+
   it("rebuilds the feed and moves the status to completed through a guarded write", async () => {
     fetchMock.mockResolvedValue(new Response(JSON.stringify({ data: [{ id: "j1" }] }), { status: 200 }));
     supabase.queue("user_info", { data: [{ user_id: USER_ID }], error: null });

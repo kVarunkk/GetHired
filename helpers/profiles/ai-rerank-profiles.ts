@@ -18,6 +18,8 @@ interface RerankResult {
   totalCount: number;
   /** Per-candidate rerank scores, only when the rerank succeeded. */
   matchScores?: Record<string, ProfileMatchScores>;
+  /** The rerank was tried and failed: these are in vector order, unfiltered. */
+  rerankFailed?: true;
 }
 
 export async function rerankProfilesIfApplicable({
@@ -66,7 +68,7 @@ export async function rerankProfilesIfApplicable({
     return { initialProfiles: reordered, totalCount: reordered.length, matchScores: result.scores };
   } catch (e) {
     reportError("Error during AI Rerank:", e);
-    return { initialProfiles, totalCount: initialCount };
+    return { initialProfiles, totalCount: initialCount, rerankFailed: true };
   }
 }
 
@@ -124,6 +126,7 @@ function toCandidateState(profile: AllProfileWithRelations): CandidateState {
       preferred_locations: profile.preferred_locations ?? undefined,
       min_salary: profile.min_salary ?? undefined,
       max_salary: profile.max_salary ?? undefined,
+      salary_currency: profile.salary_currency ?? undefined,
       work_style_preferences: profile.work_style_preferences ?? undefined,
       job_type: profile.job_type ?? undefined,
       company_size_preference: profile.company_size_preference ?? undefined,

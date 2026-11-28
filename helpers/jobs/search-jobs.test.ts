@@ -164,6 +164,44 @@ describe("searchJobs", () => {
     );
   });
 
+  it.each([null, "digest"])(
+    "refuses a job digest (type %s) for a user without an embedding",
+    async (digestType) => {
+      supabase.queue("user_info", { data: { embedding_new: null, ai_credits: 100 }, error: null });
+
+      const result = await searchJobs(supabase.client, null, {
+        sortBy: "relevance",
+        applicantUserId: "u1",
+        digestType,
+      });
+
+      expect(result).toMatchObject({ ok: false, status: 404 });
+      expect(buildQuery).not.toHaveBeenCalled();
+      expect(rerankJobsIfApplicable).not.toHaveBeenCalled();
+    },
+  );
+
+  it("refuses similar jobs when the source job has no embedding", async () => {
+    supabase.queue("all_jobs", { data: { embedding_new: null }, error: null });
+    supabase.queue("user_info", { data: { embedding_new: "[0.1]", ai_credits: 100 }, error: null });
+
+    const result = await searchJobs(supabase.client, mockUser({ id: "u1" }), {
+      sortBy: "relevance",
+      jobId: "j1",
+    });
+
+    expect(result).toMatchObject({ ok: false, status: 404 });
+    expect(buildQuery).not.toHaveBeenCalled();
+  });
+
+  it("still reads the saved feed for a user without an embedding", async () => {
+    supabase.queue("user_info", { data: { embedding_new: null, ai_credits: 100 }, error: null });
+
+    const result = await searchJobs(supabase.client, mockUser({ id: "u1" }), { sortBy: "relevance" });
+
+    expect(result.ok).toBe(true);
+  });
+
   it("records the failing stage and distinct id in the trace", async () => {
     supabase.queue("user_info", { data: null, error: { code: "57014", message: "timeout" } });
     const trace = { stage: "initialize", distinctId: "unknown" };

@@ -142,6 +142,19 @@ describe("processJobPostingRelevance (characterisation)", () => {
     expect(sendEmail).not.toHaveBeenCalled();
   });
 
+  it("keeps the stored matches when the rerank failed", async () => {
+    seed(admin);
+    fetchMock.mockResolvedValue(
+      new Response(JSON.stringify({ data: [{ user_id: "u1" }], rerankFailed: true }), { status: 200 }),
+    );
+
+    const result = await processJobPostingRelevance(COMPANY_A.user.id, JOB_ID, true);
+
+    expect(result).toMatchObject({ success: false });
+    expect(relevanceCalls(admin)).toHaveLength(0);
+    expect(sendEmail).not.toHaveBeenCalled();
+  });
+
   it("moves the job to completed from progress only", async () => {
     seed(admin);
     digestResponds(["u1"]);

@@ -4,6 +4,7 @@ import { rerankWithJev } from "./rerank-jev";
 import type { AllJobWithRelations, CandidateState, JobPostingsRow } from "./types";
 
 vi.mock("ai", () => ({ experimental_evaluate: vi.fn() }));
+vi.mock("@/helpers/posthog/report-error", () => ({ reportError: vi.fn() }));
 vi.mock("@ai-sdk/typesafe-ai", () => ({ typeSafeAi: { evaluationModel: vi.fn(() => "jev") } }));
 
 const evaluate = vi.mocked(experimental_evaluate);
@@ -77,13 +78,22 @@ describe("rerankWithJev, relevant_profiles (characterisation)", () => {
     expect(result.filtered_out_ids).toEqual(["a"]);
   });
 
-  it("filters an item whose evaluation throws", async () => {
+  it("keeps an item whose evaluation throws, after the scored ones", async () => {
     scriptAnswers({ a: "rerank down", b: profileAnswers(3, 3) });
 
     const result = await rerankProfiles(["a", "b"]);
 
-    expect(result.reranked_job_ids).toEqual(["b"]);
-    expect(result.filtered_out_ids).toEqual(["a"]);
+    expect(result.reranked_job_ids).toEqual(["b", "a"]);
+    expect(result.filtered_out_ids).toEqual([]);
+  });
+
+  it.each([
+    ["every evaluation", { a: "rerank down", b: "rerank down" }],
+    ["most evaluations", { a: "rerank down", b: "rerank down", c: profileAnswers(3, 3) }],
+  ])("throws when %s fail", async (_label, answers) => {
+    scriptAnswers(answers);
+
+    await expect(rerankProfiles(Object.keys(answers))).rejects.toThrow("Reranking failed");
   });
 });
 
@@ -131,12 +141,33 @@ describe("rerankWithJev, other modes (characterisation)", () => {
   });
 });
 
+describe("rerankWithJev, similar_jobs input", () => {
+  it("gives each job its own locations", async () => {
+    const answers = Object.fromEntries(
+      ["techStackOverlap", "roleSimilarity", "scopeAlignment", "locationMatch"].map((key) => [key, score(2)]),
+    );
+    scriptAnswers({ j1: answers });
+
+    await rerankWithJev({
+      type: "similar_jobs",
+      reference: { id: "ref", locations: ["Pune"] } as AllJobWithRelations,
+      items: [{ id: "j1", locations: ["Berlin"] } as AllJobWithRelations],
+    });
+
+    const { state } = evaluate.mock.calls[0][0] as unknown as {
+      state: { reference: { locations: string[] }; target: { locations: string[] } };
+    };
+    expect(state.reference.locations).toEqual(["Pune"]);
+    expect(state.target.locations).toEqual(["Berlin"]);
+  });
+});
+
 describe("rerankWithJev scores (MT-TEST-001)", () => {
   it("returns criterion scores and the aggregate for kept ids only", async () => {
     scriptAnswers({
       a: profileAnswers(3, 2, 0.25),
       b: profileAnswers(1, 4), // filtered: skills
-      c: "rerank down", // filtered: failed
+      c: "rerank down", // kept, unscored
       d: profileAnswers(4, 4, 0.9), // filtered: preference conflict
     });
 

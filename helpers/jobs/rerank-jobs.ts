@@ -11,6 +11,7 @@ import {
 import { deductUserCreditsHelper } from "@/helpers/ai/deduct-user-credits";
 import { rerankWithJev } from "@/utils/rerank-jev";
 import { extractSectionText } from "@/utils/extract-resume-content";
+import { salaryText, skillsOf } from "@/utils/rerank-candidate";
 
 export type JobRerankType = "job_digest" | "job_digest_with_suggestions";
 
@@ -91,6 +92,7 @@ export async function rerankJobsForUser(
       preferred_locations: userPreferences.preferred_locations ?? undefined,
       min_salary: userPreferences.min_salary ?? undefined,
       max_salary: userPreferences.max_salary ?? undefined,
+      salary_currency: userPreferences.salary_currency ?? undefined,
       work_style_preferences:
         userPreferences.work_style_preferences ?? undefined,
       job_type: userPreferences.job_type ?? undefined,
@@ -130,16 +132,20 @@ export async function rerankJobsForUser(
     );
 
     // 2. Synthesize the candidate data package for Gemini
-    const candidateSummary = `
-        Desired Roles: ${candidate.preferences.desired_roles?.join(", ")}
-        Experience Text: ${candidate.experienceText}
-        Skills: ${candidate.preferences.top_skills?.join(", ")}
-        Skills Text: ${candidate.skillsText}
-        Projects Text: ${candidate.projectsText}
-        Years of Experience: ${candidate.preferences.experience_years}
-        Preferred Locations: ${candidate.preferences.preferred_locations?.join(", ")}
-        Salary Range: ${candidate.preferences.min_salary} - ${candidate.preferences.max_salary} ${userPreferences.salary_currency}
-      `.trim();
+    // A value the candidate never gave gets no line.
+    const candidateSummary = Object.entries({
+      "Desired Roles": candidate.preferences.desired_roles?.join(", "),
+      "Experience Text": candidate.experienceText,
+      Skills: skillsOf(candidate),
+      "Projects Text": candidate.projectsText,
+      "Years of Experience": candidate.preferences.experience_years,
+      "Preferred Locations":
+        candidate.preferences.preferred_locations?.join(", "),
+      "Salary Range": salaryText(candidate.preferences),
+    })
+      .filter(([, value]) => value !== undefined && value !== "")
+      .map(([label, value]) => `${label}: ${value}`)
+      .join("\n");
 
     // 3. Make a single batch generative call for only the top 10 jobs
     const modelInstance = google("gemini-3.1-flash-lite");

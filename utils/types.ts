@@ -260,6 +260,7 @@ export type UserPreferences = {
   preferred_locations?: string[];
   min_salary?: number;
   max_salary?: number;
+  salary_currency?: string;
   work_style_preferences?: string[];
   job_type?: string[];
   company_size_preference?: string;

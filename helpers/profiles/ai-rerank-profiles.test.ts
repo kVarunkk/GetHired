@@ -127,6 +127,7 @@ describe("rerankProfilesIfApplicable (QF-REQ-001/003/004)", () => {
     expect(result.initialProfiles).toHaveLength(53);
     expect(result.totalCount).toBe(53);
     expect(result.matchScores).toBeUndefined();
+    expect(result.rerankFailed).toBe(true);
     expect(reportError).toHaveBeenCalled();
   });
 
