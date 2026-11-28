@@ -237,7 +237,7 @@ export default function CreateInterviewDialog({
                 </div>
 
                 <div className="grid gap-2">
-                  <Label>
+                  <Label htmlFor="jobUrl">
                     Job URL{" "}
                     <InfoTooltip
                       content="
@@ -246,6 +246,7 @@ export default function CreateInterviewDialog({
                     />
                   </Label>
                   <Input
+                    id="jobUrl"
                     required
                     name="jobUrl"
                     placeholder="e.g., https://gethired.devhub.co.in/jobs/bf28fb7d-8a09-45f4-8376-c391c64ca782"
