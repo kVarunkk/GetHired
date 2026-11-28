@@ -89,7 +89,7 @@ export async function processUserRelevance(
       }
 
       const response = await fetch(
-        `${URL}/api/jobs?sortBy=relevance&limit=100&createdAfter=30&userId=${userId}`,
+        `${URL}/api/jobs?sortBy=relevance&limit=100&userId=${userId}`,
         {
           cache: "no-cache",
           headers: requestHeaders,
