@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { phoneCountrySchema, phoneSchema } from "@/helpers/phone/phone-schema";
 
 /**
  * The agents' `askUser` client tool: the model asks one to four questions and
@@ -54,15 +55,29 @@ const questionObject = z.object({
     ),
 });
 
-const question = fromString("question", questionObject);
+const inputSchemaOf = <T extends z.ZodTypeAny>(questionSchema: T) =>
+  z.object({
+    questions: z
+      .array(fromString("question", questionSchema))
+      .min(1)
+      .max(ASK_USER_MAX_QUESTIONS)
+      .describe("1 to 4 questions, shown together on one card."),
+  });
 
-export const askUserInputSchema = z.object({
-  questions: z
-    .array(question)
-    .min(1)
-    .max(ASK_USER_MAX_QUESTIONS)
-    .describe("1 to 4 questions, shown together on one card."),
+/** The applicant's questions also have a phone number picker (OB-REQ-064). */
+const applicantQuestionObject = questionObject.extend({
+  kind: z
+    .enum(["locations", "phone"])
+    .optional()
+    .describe(
+      'Set to "locations" for any question whose answer is a place (preferred locations, where to search, where a job is based): the card shows the app\'s location search, so the user picks real city and country names. Set to "phone" to ask for their phone number: the card shows a country code picker and a number field, and the user can skip it. Ask for the phone on its own card. Leave out options with either.',
+    ),
 });
+
+/** What every card and stored question is read with: the widest set of kinds. */
+export const askUserInputSchema = inputSchemaOf(applicantQuestionObject);
+/** The input the recruiter's model sees: no phone question. */
+export const recruiterAskUserInputSchema = inputSchemaOf(questionObject);
 
 export type AskUserInput = z.infer<typeof askUserInputSchema>;
 export type AskUserQuestion = AskUserInput["questions"][number];
@@ -86,6 +101,8 @@ export const askUserOutputSchema = z.union([
                 .min(1)
                 .max(ASK_USER_MAX_LOCATIONS)
                 .optional(),
+              phone: z.string().max(40).optional(),
+              phoneCountry: z.string().length(2).optional(),
             })
             .strict(),
         )
@@ -102,10 +119,23 @@ export type AskUserAnswer = Extract<AskUserOutput, { answers: unknown }>["answer
 /** Whether a question is answered with the location search, not choices. */
 export const isLocationQuestion = (q: AskUserQuestion) => q.kind === "locations";
 
+/** Whether a question is answered with the phone number picker. */
+export const isPhoneQuestion = (q: AskUserQuestion) => q.kind === "phone";
+
 /** Whether one answer is complete for its question. Pure. */
 export function answerComplete(q: AskUserQuestion, answer: AskUserAnswer | undefined): boolean {
   if (!answer) return false;
   const locations = answer.locations ?? [];
+  if (isPhoneQuestion(q)) {
+    return (
+      answer.selected.length === 0 &&
+      !answer.other &&
+      locations.length === 0 &&
+      phoneSchema.safeParse(answer.phone ?? "").success &&
+      (!answer.phoneCountry || phoneCountrySchema.safeParse(answer.phoneCountry).success)
+    );
+  }
+  if (answer.phone !== undefined || answer.phoneCountry !== undefined) return false;
   // A location question takes places picked from the search only: no choices, no typed text.
   // It's always multi-select, whatever multiSelect says.
   if (isLocationQuestion(q)) {
@@ -141,6 +171,7 @@ export function outputFitsInput(input: unknown, output: AskUserOutput): boolean 
 /** One answer in words: the chosen labels, then what the user typed. */
 export function answerLabels(q: AskUserQuestion, answer: AskUserAnswer): string[] {
   if (answer.locations) return answer.locations;
+  if (answer.phone) return [answer.phone];
   const labels = answer.selected.map((index) => q.options?.[index]?.label).filter((l): l is string => Boolean(l));
   return answer.other ? [...labels, answer.other] : labels;
 }
@@ -164,6 +195,10 @@ export function askUserResultForModel(input: unknown, output: unknown): string {
   const lines = parsed.data.questions.map((q, i) => {
     const answer = answers[i];
     if (!answer) return `${i + 1}. ${q.question}\n   (no answer)`;
+    if (answer.phone) {
+      const country = answer.phoneCountry ? ` (country ${answer.phoneCountry})` : "";
+      return `${i + 1}. ${q.question}\n   The user entered this phone number: "${answer.phone}"${country}`;
+    }
     if (answer.locations) {
       const places = answer.locations.map((l) => `"${l}"`).join("; ");
       return `${i + 1}. ${q.question}\n   The user picked these locations from the location search: ${places}`;

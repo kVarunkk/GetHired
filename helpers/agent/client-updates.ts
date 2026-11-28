@@ -1,5 +1,6 @@
 import type { UIMessage } from "ai";
 import { z } from "zod";
+import { PROFILE_UPDATE_FIELDS } from "@/helpers/user/profile-updates";
 import { askUserOutputSchema, outputFitsInput } from "./ask-user";
 
 type MessagePart = UIMessage["parts"][number];
@@ -30,6 +31,14 @@ const CLIENT_TOOL_OUTPUTS: Record<string, z.ZodTypeAny> = {
       skipped: changeIds,
       changed: changeIds,
       targetResumeId: z.string().uuid().nullable(),
+    })
+    .strict(),
+  // What the user did on the profile update card. As with the changes card,
+  // the write already happened in a server action (OB-REQ-110).
+  "tool-reviewProfileUpdates": z
+    .object({
+      status: z.enum(["applied", "kept"]),
+      applied: z.array(z.enum(PROFILE_UPDATE_FIELDS)).max(PROFILE_UPDATE_FIELDS.length),
     })
     .strict(),
   // The recruiter agent's import widgets (BI-REQ-060). The ids only point the

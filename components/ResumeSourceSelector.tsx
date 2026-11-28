@@ -42,6 +42,7 @@ export default function ResumeSourceSelector({
   const [fetchedName, setFetchedName] = useState<string | null>(null);
   const [resumeDocument, setResumeDocument] = useState<ResumeDocument | null>(null);
   const [pageHref, setPageHref] = useState<string | null>(null);
+  const [downloadUrl, setDownloadUrl] = useState<string | null>(null);
 
   const selectedResume = selectedId
     ? existingResumes.find((r) => r.id === selectedId)
@@ -59,11 +60,13 @@ export default function ResumeSourceSelector({
     setFetchedName(null);
     setResumeDocument(null);
     setPageHref(null);
+    setDownloadUrl(null);
 
     if (file) {
-      if (!isPdfFile(file)) return;
+      // Both stay in the browser. A Word file can only be downloaded (OB-REQ-126).
       const url = URL.createObjectURL(file);
-      setPreviewUrl(url);
+      if (isPdfFile(file)) setPreviewUrl(url);
+      else setDownloadUrl(url);
       return () => {
         ignore = true;
         URL.revokeObjectURL(url);
@@ -183,6 +186,7 @@ export default function ResumeSourceSelector({
             document={resumeDocument}
             pageHref={pageHref}
             noPreview={!!file && !isPdfFile(file)}
+            downloadUrl={downloadUrl}
             name={selectedName}
           />
         </div>

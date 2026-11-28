@@ -1,5 +1,5 @@
 import { cn } from "@/utils/utils";
-import type { IFormData, StepProps } from "../OnboardingComponent";
+import type { StepProps } from "../OnboardingComponent";
 import { CardContent } from "../ui/card";
 import { Input } from "../ui/input";
 import { Label } from "../ui/label";
@@ -25,7 +25,7 @@ import {
   salaryEquivalents,
 } from "@/helpers/salary/period";
 
-const SALARY_PLACEHOLDERS: Record<SalaryPeriod, { min: string; max: string }> = {
+export const SALARY_PLACEHOLDERS: Record<SalaryPeriod, { min: string; max: string }> = {
   year: { min: "e.g., 60000", max: "e.g., 90000" },
   month: { min: "e.g., 5000", max: "e.g., 7500" },
   hour: { min: "e.g., 30", max: "e.g., 45" },
@@ -36,27 +36,29 @@ const SALARY_PLACEHOLDERS: Record<SalaryPeriod, { min: string; max: string }> = 
  * periods and, when it's low for a year, a warning (with a one-click switch
  * to per month when that makes sense).
  */
-function SalaryInput({
+export function SalaryInput({
   field,
   label,
   placeholder,
-  formData,
-  setFormData,
+  amount,
+  currency,
+  period,
+  onAmountChange,
+  onPerMonth,
   error,
 }: {
   field: "min_salary" | "max_salary";
   label: string;
   placeholder: string;
-  formData: IFormData;
-  setFormData: StepProps["setFormData"];
+  amount: number | "";
+  currency: string;
+  period: SalaryPeriod;
+  onAmountChange: (amount: number | "") => void;
+  onPerMonth: () => void;
   error?: string;
 }) {
-  const amount = formData[field];
-  const currency = formData.salary_currency;
   const hint =
-    typeof amount === "number"
-      ? lowSalaryHint(amount, formData.salary_period, currency)
-      : null;
+    typeof amount === "number" ? lowSalaryHint(amount, period, currency) : null;
 
   return (
     <div>
@@ -71,17 +73,16 @@ function SalaryInput({
         step="any"
         placeholder={placeholder}
         value={amount}
-        onChange={(e) => {
-          const value = e.target.value === "" ? "" : Number(e.target.value);
-          setFormData((prev) => ({ ...prev, [field]: value }));
-        }}
+        onChange={(e) =>
+          onAmountChange(e.target.value === "" ? "" : Number(e.target.value))
+        }
         aria-invalid={!!error}
         aria-describedby={`${field}_hint`}
         className="mt-2"
       />
       {typeof amount === "number" && amount > 0 && currency && (
         <p id={`${field}_hint`} className="mt-1 text-sm text-muted-foreground">
-          {salaryEquivalents(amount, formData.salary_period, currency)}
+          {salaryEquivalents(amount, period, currency)}
         </p>
       )}
       {hint && typeof amount === "number" && (
@@ -100,7 +101,7 @@ function SalaryInput({
               type="button"
               size="sm"
               variant="outline"
-              onClick={() => setFormData((prev) => ({ ...prev, salary_period: "month" }))}
+              onClick={onPerMonth}
             >
               It&apos;s per month
             </Button>
@@ -191,22 +192,19 @@ export const Step2LocationSalary: React.FC<StepProps> = ({
       </p>
     </div>
 
-    <SalaryInput
-      field="min_salary"
-      label="Minimum salary*"
-      placeholder={SALARY_PLACEHOLDERS[formData.salary_period].min}
-      formData={formData}
-      setFormData={setFormData}
-      error={errors.min_salary}
-    />
-
-    <SalaryInput
-      field="max_salary"
-      label="Maximum salary"
-      placeholder={SALARY_PLACEHOLDERS[formData.salary_period].max}
-      formData={formData}
-      setFormData={setFormData}
-      error={errors.max_salary}
-    />
+    {(["min_salary", "max_salary"] as const).map((field) => (
+      <SalaryInput
+        key={field}
+        field={field}
+        label={field === "min_salary" ? "Minimum salary*" : "Maximum salary"}
+        placeholder={SALARY_PLACEHOLDERS[formData.salary_period][field === "min_salary" ? "min" : "max"]}
+        amount={formData[field]}
+        currency={formData.salary_currency}
+        period={formData.salary_period}
+        onAmountChange={(amount) => setFormData((prev) => ({ ...prev, [field]: amount }))}
+        onPerMonth={() => setFormData((prev) => ({ ...prev, salary_period: "month" }))}
+        error={errors[field]}
+      />
+    ))}
   </CardContent>
 );

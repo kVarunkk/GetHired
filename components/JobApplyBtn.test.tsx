@@ -3,9 +3,10 @@ import { render, screen } from "@testing-library/react";
 import { appliedJobFor } from "@/helpers/tracker/applied-state";
 import JobApplyBtn from "./JobApplyBtn";
 
+const source = vi.hoisted(() => ({ applyHref: "/jobs/j1/apply" }));
 vi.mock("./jobs/ApplicationSourceContext", () => ({
   useLoginToApplyHref: () => "/auth/login",
-  useApplyHref: () => "/jobs/j1/apply",
+  useApplyHref: () => source.applyHref,
 }));
 vi.mock("@/app/actions/deduct-application-credits", () => ({ deductApplicationCreditsAction: vi.fn() }));
 vi.mock("@/helpers/jobs/JobStatusDialog", () => ({ default: () => null }));
@@ -57,5 +58,32 @@ describe("JobApplyBtn's applied state (AT-REQ-034)", () => {
   it("offers Apply with nothing tracked", () => {
     renderBtn(external, {});
     expect(screen.getByRole("button", { name: /Apply Now/ })).toBeEnabled();
+  });
+});
+
+describe("JobApplyBtn before onboarding (OB-REQ-080)", () => {
+  const onboardingHref = () => {
+    render(
+      <JobApplyBtn
+        isCompanyUser={false}
+        userId="u1"
+        job={platform}
+        isOnboardingComplete={false}
+        isJobIdPage
+        isLoading={false}
+        hasCredits
+      />,
+    );
+    return screen.getByRole("link", { name: "Complete Onboarding to Apply" }).getAttribute("href");
+  };
+
+  it("comes back to the job", () => {
+    source.applyHref = "/jobs/j1/apply?src=indeed&pid=p1";
+    expect(onboardingHref()).toBe("/get-started?returnTo=%2Fjobs%2Fj1");
+  });
+
+  it("comes back to the careers apply page on a careers job page", () => {
+    source.applyHref = "/careers/acme/jobs/j1/apply?ref=linkedin";
+    expect(onboardingHref()).toBe("/get-started?returnTo=%2Fcareers%2Facme%2Fjobs%2Fj1%2Fapply");
   });
 });

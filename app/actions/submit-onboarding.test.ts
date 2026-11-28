@@ -4,9 +4,12 @@ import { eventCaptureServerException } from "@/helpers/posthog/EventCaptureServe
 import { completeApplicantOnboarding } from "@/helpers/user/complete-onboarding";
 import { createSupabaseMock, type SupabaseMock } from "@/test/utils/supabase-mock";
 import { importClaimResume } from "@/helpers/candidates/claim-prefill";
+import { watchFormResumeSwitch } from "@/helpers/user/profile-update-offers";
+import { flushAfter } from "@/test/utils/after";
 import { submitOnboardingAction } from "./submit-onboarding";
 
 vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn() }));
+vi.mock("@/helpers/user/profile-update-offers", () => ({ watchFormResumeSwitch: vi.fn() }));
 vi.mock("@/helpers/user/complete-onboarding", () => ({ completeApplicantOnboarding: vi.fn() }));
 vi.mock("@/lib/supabase/service-role", () => ({ createServiceRoleClient: vi.fn(() => ({})) }));
 vi.mock("@/helpers/candidates/claim-prefill", () => ({ importClaimResume: vi.fn() }));
@@ -54,17 +57,44 @@ function signIn(user: typeof SESSION_USER | null) {
 beforeEach(() => {
   vi.clearAllMocks();
   signIn(SESSION_USER);
-  vi.mocked(completeApplicantOnboarding).mockResolvedValue({ ok: true });
+  vi.mocked(completeApplicantOnboarding).mockResolvedValue({ ok: true, creditsAwarded: 0 });
+});
+
+describe("submitOnboardingAction and the profile question (OBT-072)", () => {
+  const settle = vi.fn(async () => {});
+
+  it("looks before the save and settles after it", async () => {
+    vi.mocked(watchFormResumeSwitch).mockImplementation(async () => {
+      expect(completeApplicantOnboarding).not.toHaveBeenCalled();
+      return settle;
+    });
+
+    await submitOnboardingAction(form({ resumeId: RESUME_ID }));
+    await flushAfter();
+
+    expect(watchFormResumeSwitch).toHaveBeenCalledWith(SESSION_USER, RESUME_ID);
+    expect(settle).toHaveBeenCalledTimes(1);
+  });
+
+  it("settles nothing when the save is refused", async () => {
+    vi.mocked(watchFormResumeSwitch).mockResolvedValue(settle);
+    vi.mocked(completeApplicantOnboarding).mockResolvedValue({ ok: false, error: "No" });
+
+    await submitOnboardingAction(form({ resumeId: RESUME_ID }));
+    await flushAfter();
+
+    expect(settle).not.toHaveBeenCalled();
+  });
 });
 
 describe("submitOnboardingAction", () => {
   it("completes onboarding for the session user with the resume from Step 6", async () => {
-    expect(await submitOnboardingAction(form({ resumeId: RESUME_ID }))).toEqual({ success: true });
+    expect(await submitOnboardingAction(form({ resumeId: RESUME_ID }))).toEqual({ success: true, creditsAwarded: 0 });
 
     expect(completeApplicantOnboarding).toHaveBeenCalledWith(
       SESSION_USER,
       PROFILE,
-      { resumeId: RESUME_ID, shouldParse: false },
+      { resumeId: RESUME_ID, shouldParse: false, surface: "form" },
     );
   });
 
@@ -142,17 +172,17 @@ describe("submitOnboardingAction", () => {
     it("imports it, already parsed", async () => {
       vi.mocked(importClaimResume).mockResolvedValue({ ok: true, resumeId: "imported" });
 
-      expect(await submitOnboardingAction(form({ claimToken: TOKEN }))).toEqual({ success: true });
+      expect(await submitOnboardingAction(form({ claimToken: TOKEN }))).toEqual({ success: true, creditsAwarded: 0 });
 
       expect(importClaimResume).toHaveBeenCalledWith(supabase.client, expect.anything(), SESSION_USER, TOKEN);
-      expect(vi.mocked(completeApplicantOnboarding).mock.calls[0][2]).toEqual({ resumeId: "imported", shouldParse: false });
+      expect(vi.mocked(completeApplicantOnboarding).mock.calls[0][2]).toEqual({ resumeId: "imported", shouldParse: false, surface: "form" });
     });
 
     it("is ignored when they chose another resume", async () => {
       await submitOnboardingAction(form({ claimToken: TOKEN, resumeId: RESUME_ID }));
 
       expect(importClaimResume).not.toHaveBeenCalled();
-      expect(vi.mocked(completeApplicantOnboarding).mock.calls[0][2]).toEqual({ resumeId: RESUME_ID, shouldParse: false });
+      expect(vi.mocked(completeApplicantOnboarding).mock.calls[0][2]).toEqual({ resumeId: RESUME_ID, shouldParse: false, surface: "form" });
     });
 
     it("saves nothing when the import is refused", async () => {

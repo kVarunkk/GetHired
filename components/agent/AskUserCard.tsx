@@ -7,6 +7,9 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import LocationSearchSelect from "@/components/LocationSearchSelect";
+import PhoneInput, { phoneProblem, type PhoneParts } from "@/components/PhoneInput";
+import { findCountry } from "@/helpers/phone/dial-codes";
+import { phoneSchema } from "@/helpers/phone/phone-schema";
 import { cn } from "@/utils/utils";
 import {
   answerComplete,
@@ -14,6 +17,7 @@ import {
   ASK_USER_MAX_LOCATIONS,
   ASK_USER_OTHER_MAX_CHARS,
   isLocationQuestion,
+  isPhoneQuestion,
   type AskUserAnswer,
   type AskUserInput,
   type AskUserOutput,
@@ -22,13 +26,21 @@ import {
 
 export type { AskUserOutput };
 
-type Draft = { selected: number[]; other: string; locations: string[] };
+type Draft = { selected: number[]; other: string; locations: string[]; phone: PhoneParts };
 
-const EMPTY_DRAFT: Draft = { selected: [], other: "", locations: [] };
+const EMPTY_DRAFT: Draft = { selected: [], other: "", locations: [], phone: { country: null, number: "" } };
 
-const toAnswer = ({ selected, other, locations }: Draft): AskUserAnswer => {
+/** The full number, once there's a country and nothing wrong with it. */
+function phoneAnswer(parts: PhoneParts) {
+  const entry = parts.country ? findCountry(parts.country) : undefined;
+  if (!entry || !parts.number.trim() || phoneProblem(parts)) return {};
+  return { phone: phoneSchema.parse(`+${entry.dial}${parts.number}`), phoneCountry: entry.country };
+}
+
+const toAnswer = ({ selected, other, locations, phone }: Draft): AskUserAnswer => {
   const trimmed = other.trim();
   return {
+    ...phoneAnswer(phone),
     selected,
     ...(trimmed ? { other: trimmed } : {}),
     ...(locations.length > 0 ? { locations } : {}),
@@ -67,6 +79,20 @@ function QuestionField({
       )}
     </div>
   );
+
+  if (isPhoneQuestion(q)) {
+    return (
+      <div className="flex flex-col gap-2">
+        {header}
+        <PhoneInput
+          {...draft.phone}
+          id={`${id}-phone`}
+          disabled={disabled}
+          onChange={(phone) => onChange({ ...EMPTY_DRAFT, phone })}
+        />
+      </div>
+    );
+  }
 
   // Places come from the app's location search, so the answer is a real city or country.
   if (isLocationQuestion(q)) {

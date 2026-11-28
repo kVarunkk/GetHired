@@ -189,3 +189,29 @@ describe("createToolApproval (RA-TEST-002)", () => {
     expect(decideWith("emailCandidate", three.slice(0, 5))).toBe("user-approval");
   });
 });
+
+describe("agentToolApproval: saving setup progress (OB-REQ-051)", () => {
+  it.each([
+    "getJobDetails",
+    "getTrackedApplication",
+    "getApplicationForm",
+    "getResumeReview",
+    "getInterviewAnalysis",
+    "pickResumeForJob",
+  ])("asks after %s ran this turn", (toolName) => {
+    expect(typeOf(decide("saveOnboardingProgress", [user("hi"), ...ran(toolName, "c1")]))).toBe("user-approval");
+  });
+
+  it.each(["getOnboardingStatus", "getResumeContent", "listResumes", "requestResumeUpload", "askUser"])(
+    "doesn't ask after %s: reading your own setup is how it works",
+    (toolName) => {
+      expect(typeOf(decide("saveOnboardingProgress", [user("hi"), ...ran(toolName, "c1")]))).not.toBe(
+        "user-approval",
+      );
+    },
+  );
+
+  it("still asks before a memory write after the resume suggestions were read", () => {
+    expect(typeOf(decide("saveMemory", [user("hi"), ...ran("getOnboardingStatus", "c1")]))).toBe("user-approval");
+  });
+});

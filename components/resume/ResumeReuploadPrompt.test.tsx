@@ -1,11 +1,13 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { uploadResumeAction } from "@/app/actions/upload-resume-file";
+import { askAboutProfileUpdate } from "@/components/profile-updates/ask-about-profile-update";
 import ResumeReuploadPrompt from "./ResumeReuploadPrompt";
 
 const refresh = vi.fn();
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
+vi.mock("@/components/profile-updates/ask-about-profile-update", () => ({ askAboutProfileUpdate: vi.fn() }));
 vi.mock("react-hot-toast", () => ({ default: { success: vi.fn(), error: vi.fn() } }));
 vi.mock("@/app/actions/upload-resume-file", () => ({ uploadResumeAction: vi.fn() }));
 
@@ -39,6 +41,14 @@ describe("ResumeReuploadPrompt (RE-REQ-098, RE-REQ-103)", () => {
     const { container } = render(<ResumeReuploadPrompt resume={null} />);
 
     expect(container).toBeEmptyDOMElement();
+  });
+
+  it("asks about the profile after replacing the file (OB-REQ-100)", async () => {
+    render(<ResumeReuploadPrompt resume={RESUME} />);
+
+    choose(pdf());
+
+    await waitFor(() => expect(askAboutProfileUpdate).toHaveBeenCalledWith({ resumeId: RESUME.id }));
   });
 
   it("replaces the same resume, so its reviews still point at it", async () => {

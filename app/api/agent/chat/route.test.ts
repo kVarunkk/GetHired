@@ -17,6 +17,7 @@ import { eventCaptureServerException } from "@/helpers/posthog/EventCaptureServe
 import { eventCaptureServer } from "@/helpers/posthog/EventCaptureServer";
 import { agentTelemetry, flushAgentTraces } from "@/helpers/agent/telemetry";
 import { SKIPPED_APPROVAL_REASON } from "@/helpers/agent/skipped-approvals";
+import { ONBOARDING_PROMPT } from "@/helpers/agent/prompt-draft";
 import {
   AGENT_CONTENT_FILTER_MESSAGE,
   AGENT_CUT_OFF_MESSAGE,
@@ -1181,5 +1182,42 @@ describe("POST /api/agent/chat: the survey card (AF-REQ-010/012/041)", () => {
 
     expect(body).not.toContain("data-feedback");
     expect(supabase.callsFor("agent_feedback")).toHaveLength(0);
+  });
+});
+
+describe("POST /api/agent/chat: onboarding_started (OB-REQ-090)", () => {
+  const starts = () =>
+    vi.mocked(eventCaptureServer).mock.calls.filter(([call]) => call.event === "onboarding_started");
+
+  beforeEach(async () => {
+    await setRequestUser(mockUser({ id: "u1", onboardingComplete: false }), supabase.client);
+  });
+
+  const send = async (value: string) => {
+    await flushAfter();
+    vi.mocked(eventCaptureServer).mockClear();
+    queueSession();
+    const res = await submit(text("u1", "user", value));
+    await res.text();
+    await flushAfter();
+  };
+
+  it("is captured when an applicant sends the onboarding prompt", async () => {
+    await send(ONBOARDING_PROMPT);
+
+    expect(starts()).toHaveLength(1);
+    expect(starts()[0][0]).toMatchObject({ distinctId: "u1", properties: { surface: "agent" } });
+  });
+
+  it("isn't captured for any other message", async () => {
+    await send("find me remote React jobs");
+    expect(starts()).toHaveLength(0);
+  });
+
+  it("isn't captured once the user is onboarded", async () => {
+    await setRequestUser(mockUser({ id: "u1", onboardingComplete: true }), supabase.client);
+
+    await send(ONBOARDING_PROMPT);
+    expect(starts()).toHaveLength(0);
   });
 });

@@ -12,6 +12,7 @@ export const ResumePreview = ({
   document,
   pageHref,
   noPreview = false,
+  downloadUrl,
   name,
 }: {
   /** A file to show. null while the signed URL loads. */
@@ -22,6 +23,8 @@ export const ResumePreview = ({
   pageHref?: string | null;
   /** Nothing to show yet, e.g. a Word file before it's uploaded. */
   noPreview?: boolean;
+  /** A local file that can't be previewed, to open on the person's own device. */
+  downloadUrl?: string | null;
   name: string | null;
 }) => {
   return (
@@ -32,6 +35,13 @@ export const ResumePreview = ({
         </span>
         <span className="truncate text-sm font-medium">{name}</span>
       </div>
+      {downloadUrl && (
+        <div className="shrink-0 rounded-md border bg-background px-2 py-1 text-xs">
+          <a href={downloadUrl} download={name ?? true} className="underline">
+            Download
+          </a>
+        </div>
+      )}
       {!noPreview && (
         <div className="shrink-0 rounded-md border bg-background px-2 py-1 text-xs">
           {pageHref ? (

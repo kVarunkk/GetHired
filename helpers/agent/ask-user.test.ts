@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   answerComplete,
   askUserInputSchema,
+  recruiterAskUserInputSchema,
   askUserOutputSchema,
   askUserResultForModel,
   outputFitsInput,
@@ -174,5 +175,39 @@ describe("askUserInputSchema: bare strings", () => {
     };
     expect(schema.properties.questions.items.type).toBe("object");
     expect(schema.properties.questions.items.properties.options.items.type).toBe("object");
+  });
+});
+
+describe("phone questions (OB-REQ-064)", () => {
+  const input = askUserInputSchema.parse({ questions: [{ question: "Your phone number?", kind: "phone" }] });
+  const answer = (value: Record<string, unknown>) => ({
+    answers: [{ selected: [], ...value }],
+  });
+
+  it("takes a full number with its country", () => {
+    expect(outputFitsInput(input, answer({ phone: "+919876543210", phoneCountry: "IN" }) as never)).toBe(true);
+    expect(askUserResultForModel(input, answer({ phone: "+919876543210", phoneCountry: "IN" }) as never)).toContain(
+      "+919876543210",
+    );
+  });
+
+  it.each([
+    ["no number", {}],
+    ["a number without a country code", { phone: "9876543210" }],
+    ["text instead", { other: "later" }],
+    ["an unknown country", { phone: "+919876543210", phoneCountry: "ZZ" }],
+  ])("refuses %s", (_label, value) => {
+    expect(outputFitsInput(input, answer(value) as never)).toBe(false);
+  });
+
+  it("refuses a phone on any other question", () => {
+    const text = askUserInputSchema.parse({ questions: [{ question: "Your name?" }] });
+    expect(outputFitsInput(text, answer({ other: "Ada", phone: "+919876543210" }) as never)).toBe(false);
+  });
+
+  it("is only in the applicant's schema", () => {
+    expect(
+      recruiterAskUserInputSchema.safeParse({ questions: [{ question: "Phone?", kind: "phone" }] }).success,
+    ).toBe(false);
   });
 });

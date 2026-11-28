@@ -14,6 +14,8 @@ import { canRateReply, hasFeedbackPart, type AgentFeedbackState } from "@/helper
 import { canRegenerate, withRegeneration } from "@/helpers/agent/regenerations";
 import { isStopped, stoppedReply } from "@/helpers/agent/stopped";
 import { skipApprovalsBeforeNewMessage } from "@/helpers/agent/skipped-approvals";
+import SetupChecklist from "@/components/onboarding/SetupChecklist";
+import { ONBOARDING_PROMPT } from "@/helpers/agent/prompt-draft";
 import Composer from "./Composer";
 import FeedbackSurveyCard from "./FeedbackSurveyCard";
 import ReplyFeedback, { type ReplyVote } from "./ReplyFeedback";
@@ -265,6 +267,7 @@ export default function ChatPane({
                     {ui.intro}
                   </p>
                 </div>
+                {role === "applicant" && <SetupChecklist onStart={() => send(ONBOARDING_PROMPT)} />}
                 <ul className="divide-y overflow-hidden rounded-xl border">
                   {ui.starters.map((prompt, index) => {
                     const Icon = ui.icons[index] ?? Search;

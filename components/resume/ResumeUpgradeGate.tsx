@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import { upgradeResumeAction } from "@/app/actions/resumes/upgrade-resume";
 import { uploadResumeAction } from "@/app/actions/upload-resume-file";
+import { askAboutProfileUpdate } from "@/components/profile-updates/ask-about-profile-update";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -53,7 +54,10 @@ export default function ResumeUpgradeGate({ resumeId }: { resumeId: string }) {
     const result = await uploadResumeAction(formData).catch(() => null);
     setIsUploading(false);
 
-    if (result?.success) router.refresh();
+    if (result?.success) {
+      askAboutProfileUpdate({ resumeId });
+      router.refresh();
+    }
     else setError(result?.error ?? "Upload failed. Please try again.");
   };
 

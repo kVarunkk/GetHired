@@ -60,6 +60,35 @@ sequenceDiagram
   P-->>U: useRelevantJobPoller polls status
 ```
 
+### Onboarding with saved progress (behind `ONBOARDING_V2_ENABLED`, off)
+
+The diagram above is the flow while the flag is off. With it on, `/get-started` is the three-step form (resume, details, preferences) in `OnboardingFlow`:
+
+- **Drafts.** The form (`saveOnboardingDraftAction`) and the agent (`saveOnboardingProgress`) save to `applicant_onboarding` through `saveOnboardingDraft`. `loadOnboardingState` reads it back, and `onboardingProgress` says what's left.
+- **Resume.** Step 1 can't be skipped. A picked file is only held until "Use this resume" uploads and reads it. Next refuses a resume that couldn't be read (`checkOnboardingResume`, also run by the completion helper; an onboarded user's other resume goes through `checkOnboardingResumeAction`). The location offered on step 3 is a listed city or country (`matchResumeLocation`).
+- **Prefill.** `chooseOnboardingResumeAction` and uploads fill empty draft fields from the resume, marked as suggestions until confirmed. A user who isn't onboarded gets 2 free parses.
+- **Finish.** `complete_applicant_onboarding` writes the profile, clears the draft and (once migration B is applied) grants the 5-credit bonus once. The phone number goes to `applicant_contacts`.
+- **Checklist and reminder.** `getSetupChecklistAction` feeds the sidebar, `/agent` and dashboard checklist. `/updates/applicants/onboarding` sends at most 2 reminders; their link opens the public `/unsubscribe/onboarding/[token]` (one-click: `POST /api/onboarding-reminders/unsubscribe/[token]`).
+
+### Updating the profile from a new resume (behind `PROFILE_UPDATE_OFFERS_ENABLED`, off)
+
+When an onboarded applicant's main resume changes, they're asked whether to update the profile. Nothing changes without an answer.
+
+```mermaid
+flowchart LR
+  CH["New main resume, or its file replaced"] --> PREP["prepareProfileUpdateOffer<br/>one Gemini reading per resume revision → profile_update_offers"]
+  PREP --> LOAD["loadProfileUpdateOffer<br/>differences against the current profile"]
+  LOAD --> PAGE["/resume dialog and notice"]
+  LOAD --> AG["Agent: reviewProfileUpdates card"]
+  LOAD --> MCP["MCP: get_profile_update_offer →<br/>apply_profile_updates (confirms)"]
+  PAGE & AG & MCP --> APPLY["applyProfileUpdates<br/>chosen field names; values from the stored offer"]
+  APPLY --> REF["refreshProfileAfterChange"]
+```
+
+- Compared: skills (only added, never removed), years of experience, name, LinkedIn, GitHub and phone. Job preferences are never offered.
+- An offer shows only while its resume revision is still the main one. An applied or kept one isn't asked about again.
+- An onboarded `/get-started` submit with another resume shows the differences on the details step, so saving is the answer.
+
 ## A2. Job discovery and search
 
 ```mermaid
@@ -310,7 +339,7 @@ flowchart LR
   SCH --> D1["/updates/applicants/applications<br/>7-day status reminder"]
   SCH --> D2["/updates/applicants/favorites<br/>favourited, not applied"]
   SCH --> D3["/updates/applicants/job-alert (daily)<br/>active bookmarks; weekly alerts on Mondays; one email per alert"]
-  SCH --> D4["/updates/applicants/onboarding<br/>user_info.filled = false"]
+  SCH --> D4["/updates/applicants/onboarding<br/>unfinished, under 14 days old; at most 2 reminders"]
   RJA["relevantJobsUpdateAction (manual refresh)"] --> Q2
 ```
 
@@ -352,7 +381,7 @@ Applicant tools (`helpers/agent/tools/`). The ones marked **asks** show an Appro
 
 | Group | Tools |
 |---|---|
-| Profile + onboarding | `getMyProfile`, `updateMyPreferences` (**asks**), `completeOnboarding` (**asks**) |
+| Profile + onboarding | `getMyProfile`, `updateMyPreferences` (**asks**), `getOnboardingStatus`, `saveOnboardingProgress` (the draft only; asks after text other people wrote), `completeOnboarding` (**asks**), `reviewProfileUpdates` (client card; the click applies) |
 | Jobs | `searchJobs`, `naturalLanguageJobSearch`, `findRelevantJobs`, `findSimilarJobs`, `getJobDetails`, `saveJob`, `unsaveJob`, `listSavedJobs` |
 | Applications | `listApplications`, `updateApplicationStatus` (external jobs only), `getApplicationForm`, `submitApplication`: Easy Apply through the same `submitApplication` helper as the form (A4), 1 credit (**asks**, card from `previewAgentApplicationAction`) |
 | Resumes | `listResumes`, `setPrimaryResume`, `requestResumeUpload`, `pickResumeForJob` (`helpers/resume-review/rank-resumes-for-job`, `shortlist-resumes`), `startResumeReview` (**asks**), `getResumeReview` |

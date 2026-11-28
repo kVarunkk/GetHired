@@ -270,12 +270,35 @@ describe("setPrimaryResume tool", () => {
 
     const result = await execTool(tools.setPrimaryResume, { resumeId: RESUME_ID });
 
-    expect(setPrimaryResume).toHaveBeenCalledWith(expect.objectContaining({ id: "u1" }), RESUME_ID);
+    expect(setPrimaryResume).toHaveBeenCalledWith(expect.objectContaining({ id: "u1" }), RESUME_ID, { askAs: "agent" });
     expect(result).toEqual({
       resumeId: RESUME_ID,
       isPrimary: true,
       matches: expect.stringContaining("Refreshing"),
     });
+  });
+
+  const OFFER = {
+    offerId: "44444444-4444-4444-8444-444444444444",
+    resumeId: RESUME_ID,
+    resumeName: "New CV",
+    changes: [{ field: "top_skills" as const, added: ["Go"], ticked: true }],
+  };
+
+  it.each([
+    ["agent", "reviewProfileUpdates"],
+    ["mcp", "get_profile_update_offer"],
+  ] as const)("reports a pending profile update on %s, without its values (OB-REQ-110, OB-REQ-112)", async (surface, next) => {
+    vi.mocked(setPrimaryResume).mockResolvedValue({ success: true, refresh: "queued", profileUpdate: OFFER });
+    const own = createResumeTools(toolContext(supabase.client, { surface }));
+
+    const result = await execTool(own.setPrimaryResume, { resumeId: RESUME_ID });
+
+    expect(setPrimaryResume).toHaveBeenCalledWith(expect.anything(), RESUME_ID, { askAs: surface });
+    expect(result).toMatchObject({
+      profileUpdate: { offerId: OFFER.offerId, fields: ["top_skills"], message: expect.stringContaining(next) },
+    });
+    expect(JSON.stringify(result)).not.toContain("Go\"");
   });
 
   it("says nothing changed when it was already the primary", async () => {

@@ -16,6 +16,11 @@ export type ToolApprovalPolicy = {
   untrustedContentTools: readonly string[];
   /** Tools that need approval once untrusted content was read this turn. */
   gatedWriteTools: readonly string[];
+  /**
+   * For a gated tool listed here, only these tools' output makes it ask. The
+   * others ask after any of `untrustedContentTools`.
+   */
+  gatedWriteSources?: Partial<Record<string, readonly string[]>>;
   untrustedReason: string;
   /** Tools that spend credits, capped at AGENT_MAX_CREDIT_CALLS_PER_TURN per turn (SEC-013). */
   creditTools: readonly string[];
@@ -72,7 +77,9 @@ export function createToolApproval(policy: ToolApprovalPolicy): ToolApprovalFn {
     if (alwaysAsk.has(toolName)) return "user-approval";
 
     if (gatedWrites.has(toolName)) {
-      const readUntrusted = ranThisTurn(messages, toolCallId).some((name) => untrusted.has(name));
+      const own = policy.gatedWriteSources?.[toolName];
+      const sources = own ? new Set(own) : untrusted;
+      const readUntrusted = ranThisTurn(messages, toolCallId).some((name) => sources.has(name));
       if (readUntrusted) return { type: "user-approval", reason: policy.untrustedReason };
     }
 
@@ -104,11 +111,25 @@ export const APPLICANT_APPROVAL_POLICY: ToolApprovalPolicy = {
     "getInterviewAnalysis",
     "pickResumeForJob",
     "improveResume",
+    "getOnboardingStatus",
   ],
-  // Long-term memory goes into every later prompt.
-  gatedWriteTools: ["saveMemory", "deleteMemory"],
+  // Long-term memory goes into every later prompt. Saved onboarding progress
+  // ends up on the profile.
+  gatedWriteTools: ["saveMemory", "deleteMemory", "saveOnboardingProgress"],
+  // The setup draft asks only after text other people wrote: reading the user's
+  // own resume is how setup works (OB-REQ-051).
+  gatedWriteSources: {
+    saveOnboardingProgress: [
+      "getJobDetails",
+      "getTrackedApplication",
+      "getApplicationForm",
+      "getResumeReview",
+      "getInterviewAnalysis",
+      "pickResumeForJob",
+    ],
+  },
   untrustedReason:
-    "The assistant read a job posting, resume or report in this reply, so memory changes need your OK.",
+    "The assistant read a job posting, resume or report in this reply, so saving to memory or your profile setup needs your OK.",
   creditTools: [
     "naturalLanguageJobSearch",
     "submitApplication",

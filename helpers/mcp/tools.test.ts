@@ -12,6 +12,7 @@ import { listMyApplications } from "@/helpers/tracker/list-my-applications";
 import { getResumeDetails } from "@/helpers/resumes/get-resume-details";
 import { listResumeReviews } from "@/helpers/resume-review/list-resume-reviews";
 import { asSchema } from "ai";
+import { applyProfileUpdates, loadProfileUpdateOffer } from "@/helpers/user/profile-update-offers";
 import {
   MCP_EXCLUDED_AGENT_TOOLS,
   MCP_TOOLS,
@@ -23,6 +24,11 @@ import type { AgentToolContext } from "@/helpers/agent/tools/shared";
 import { toMcpSchema } from "./schema";
 
 vi.mock("@/helpers/jobs/search-jobs", () => ({ searchJobs: vi.fn() }));
+vi.mock("@/helpers/user/profile-update-offers", () => ({
+  loadProfileUpdateOffer: vi.fn(),
+  applyProfileUpdates: vi.fn(),
+  prepareProfileUpdateOffer: vi.fn(),
+}));
 vi.mock("@/helpers/tracker/list-my-applications", () => ({ listMyApplications: vi.fn() }));
 vi.mock("@/helpers/resumes/get-resume-details", () => ({ getResumeDetails: vi.fn() }));
 vi.mock("@/helpers/resume-review/list-resume-reviews", async (importOriginal) => ({
@@ -64,7 +70,11 @@ const NEW_NAMES = [
   "pick_resume_for_job",
   "improve_resume",
   "update_my_preferences",
+  "get_onboarding_status",
+  "save_onboarding_progress",
   "complete_onboarding",
+  "get_profile_update_offer",
+  "apply_profile_updates",
   "list_interviews",
   "get_interview_analysis",
   "create_interview",
@@ -123,6 +133,7 @@ describe("MCP_TOOLS", () => {
       "deleteMemory",
       "getResumeContent",
       "requestResumeUpload",
+      "reviewProfileUpdates",
       "reviewResumeChanges",
       "saveMemory",
     ]);
@@ -143,6 +154,7 @@ describe("MCP_TOOLS", () => {
 
     expect(flagged("confirm")).toEqual(
       [
+        "apply_profile_updates",
         "apply_review_suggestions",
         "complete_onboarding",
         "create_job_alert",
@@ -394,5 +406,82 @@ describe("mcpToolFlags over a policy (RMT-002)", () => {
   it("takes the credit flag from creditTools", () => {
     expect(flags("spendThing")).toEqual({ credit: true, confirm: false });
     expect(flags("readThing")).toEqual({ credit: false, confirm: false });
+  });
+});
+
+describe("the profile update tools (OBT-075, OB-REQ-112)", () => {
+  const OFFER_ID = "44444444-4444-4444-8444-444444444444";
+  const OFFER = {
+    offerId: OFFER_ID,
+    resumeId: RESUME_ID,
+    resumeName: "New CV",
+    changes: [{ field: "top_skills" as const, added: ["Go"], ticked: true }],
+  };
+
+  beforeEach(() => {
+    vi.mocked(loadProfileUpdateOffer).mockReset();
+    vi.mocked(applyProfileUpdates).mockReset();
+  });
+
+  it("returns the pending changes, with the resume's text delimited as data", async () => {
+    vi.mocked(loadProfileUpdateOffer).mockResolvedValue(OFFER);
+
+    const result = (await bind("get_profile_update_offer").run({})) as Record<string, string>;
+
+    expect(loadProfileUpdateOffer).toHaveBeenCalledWith(ctx.user);
+    expect(result).toMatchObject({ pending: true, offerId: OFFER_ID, fields: ["top_skills"] });
+    expect(result.changes).toContain("<profile_update>");
+    expect(result.changes).toContain("Go");
+    expect(result.resumeName).toContain("<resume_name>");
+  });
+
+  it("says when nothing is pending", async () => {
+    vi.mocked(loadProfileUpdateOffer).mockResolvedValue(null);
+
+    expect(await bind("get_profile_update_offer").run({})).toEqual({
+      pending: false,
+      message: expect.any(String),
+    });
+  });
+
+  it("confirms the apply on its own, with no agent tool to take the flag from", () => {
+    expect(def("apply_profile_updates").agentTools).toEqual([]);
+    expect(mcpToolFlags(def("apply_profile_updates"), APPLICANT_APPROVAL_POLICY)).toEqual({
+      credit: false,
+      confirm: true,
+    });
+    expect(mcpToolFlags(def("get_profile_update_offer"), APPLICANT_APPROVAL_POLICY).confirm).toBe(false);
+  });
+
+  it("takes field names, never values", async () => {
+    expect((await properties("apply_profile_updates")).sort()).toEqual(["fields", "offerId", "skills"]);
+    const schema = bind("apply_profile_updates").inputSchema;
+    expect(schema.safeParse({ offerId: OFFER_ID, fields: ["min_salary"] }).success).toBe(false);
+    expect(schema.safeParse({ offerId: OFFER_ID, fields: [] }).success).toBe(false);
+  });
+
+  it.each([
+    ["queued", "Refreshing"],
+    ["unchanged", "don't use the phone number"],
+  ] as const)("applies through the one writer (%s)", async (refresh, matches) => {
+    vi.mocked(applyProfileUpdates).mockResolvedValue({ ok: true, applied: ["top_skills"], refresh });
+
+    const result = await bind("apply_profile_updates").run({ offerId: OFFER_ID, fields: ["top_skills"], skills: ["Go"] });
+
+    expect(applyProfileUpdates).toHaveBeenCalledWith(
+      ctx.user,
+      OFFER_ID,
+      { fields: ["top_skills"], skills: ["Go"] },
+      "mcp",
+    );
+    expect(result).toEqual({ applied: ["top_skills"], matches: expect.stringContaining(matches) });
+  });
+
+  it("passes the writer's refusal through", async () => {
+    vi.mocked(applyProfileUpdates).mockResolvedValue({ ok: false, error: "Pick at least one change." });
+
+    expect(await bind("apply_profile_updates").run({ offerId: OFFER_ID, fields: ["phone"] })).toEqual({
+      error: "Pick at least one change.",
+    });
   });
 });

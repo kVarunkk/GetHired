@@ -22,6 +22,7 @@ import { Alert, AlertDescription } from "./ui/alert";
 import { Progress } from "./ui/progress";
 import toast from "react-hot-toast";
 import { useRouter } from "next/navigation";
+import { mutate } from "swr";
 import { User } from "@supabase/supabase-js";
 import { Step1JobRole } from "./onboarding-steps/Step1";
 import { Step2LocationSalary } from "./onboarding-steps/Step2";
@@ -30,7 +31,7 @@ import { Step4VisaWorkStyle } from "./onboarding-steps/Step4";
 import { Step5CareerGoals } from "./onboarding-steps/Step5";
 import { Step6ResumeUpload } from "./onboarding-steps/Step6";
 import { Step7ReviewSubmit } from "./onboarding-steps/Step7";
-import { isValidUrl } from "@/utils/utils";
+import { isValidUrl, PROFILE_API_KEY } from "@/utils/utils";
 import { AlertCircle, Loader2, Sparkles } from "lucide-react";
 import Link from "next/link";
 import PageHeader from "./PageHeader";
@@ -220,18 +221,18 @@ export const OnboardingForm: React.FC<{
             preferred_locations: data.preferred_locations || [],
             salary_currency: toIsoCurrency(data.salary_currency) ?? "USD",
             job_type: data.job_type || [],
-            min_salary: data.min_salary || "",
-            max_salary: data.max_salary || "",
+            min_salary: data.min_salary ?? "",
+            max_salary: data.max_salary ?? "",
             // Stored per year.
             salary_period: "year",
-            experience_years: data.experience_years || "",
+            experience_years: data.experience_years ?? "",
             resume_id: primaryResume ? primaryResume.id : null,
             user_id: user.id,
             top_skills: data.top_skills || [],
             industry_preferences: data.industry_preferences || [],
             work_style_preferences: data.work_style_preferences || [],
             visa_sponsorship_required: data.visa_sponsorship_required ?? false,
-            career_goals_short_term: data.career_goals_long_term || "",
+            career_goals_short_term: data.career_goals_short_term || "",
             career_goals_long_term: data.career_goals_long_term || "",
             company_size_preference: data.company_size_preference || "",
             no_of_resumes: noOfResumes,
@@ -451,6 +452,8 @@ export const OnboardingForm: React.FC<{
 
       // submitOnboardingAction also marks onboarding complete on the server.
       toast.success("Profile complete! Welcome to GetHired.", { id: toastId });
+      // The job page we may return to reads this cache, which still says not onboarded.
+      await mutate(PROFILE_API_KEY);
 
       startTransition(() => {
         startProgress();

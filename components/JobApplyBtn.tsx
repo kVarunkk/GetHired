@@ -15,6 +15,7 @@ import { deductApplicationCreditsAction } from "@/app/actions/deduct-application
 import { PROFILE_API_KEY } from "@/utils/utils";
 import { mutate } from "swr";
 import { myJobsPath } from "@/helpers/tracker/paths";
+import { applicantOnboardingPath, jobReturnPath } from "@/helpers/user/home-path";
 
 export default function JobApplyBtn({
   isCompanyUser,
@@ -45,6 +46,8 @@ export default function JobApplyBtn({
   const loginHref = useLoginToApplyHref(job.id);
   const applyHref = useApplyHref(job.id);
   const applyVariant = isJobIdPage ? "brand" : "default";
+  // OB-REQ-080: back to the careers apply page when there is one, else the job.
+  const onboardingHref = applicantOnboardingPath(jobReturnPath(applyHref.split("?")[0]) ?? `/jobs/${job.id}`);
 
   return (
     <>
@@ -183,7 +186,7 @@ export default function JobApplyBtn({
             </Link>
           )
         ) : (
-          <Link onClick={(e) => e.stopPropagation()} href={"/get-started"}>
+          <Link onClick={(e) => e.stopPropagation()} href={onboardingHref}>
             <Button variant={applyVariant}>Complete Onboarding to Apply</Button>
           </Link>
         )

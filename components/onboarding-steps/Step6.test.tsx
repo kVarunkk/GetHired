@@ -18,7 +18,7 @@ vi.mock("../ResumeSourceSelector", () => ({
 
 let form: IFormData;
 
-function Harness({ initial }: { initial?: Partial<IFormData> }) {
+function Harness({ initial, deferUpload }: { initial?: Partial<IFormData>; deferUpload?: boolean }) {
   const [formData, setFormData] = useState({
     resume_file: null,
     resume_id: null,
@@ -29,13 +29,37 @@ function Harness({ initial }: { initial?: Partial<IFormData> }) {
     ...initial,
   } as IFormData);
   form = formData;
-  return <Step6ResumeUpload formData={formData} setFormData={setFormData} errors={{}} setErrors={() => {}} />;
+  return (
+    <Step6ResumeUpload formData={formData} setFormData={setFormData} errors={{}} deferUpload={deferUpload} />
+  );
 }
 
 const pdf = (name = "cv.pdf") => new File([new Uint8Array(4)], name);
 const sentFile = (call = 0) => vi.mocked(uploadResumeAction).mock.calls[call][0];
 
 beforeEach(() => vi.clearAllMocks());
+
+describe("waiting for confirmation (OB-REQ-124)", () => {
+  it("only holds a picked file", async () => {
+    render(<Harness deferUpload initial={{ resume_id: "existing", use_claim_resume: true }} />);
+
+    await act(async () => onFileChange(pdf()));
+
+    expect(uploadResumeAction).not.toHaveBeenCalled();
+    expect(form).toMatchObject({ resume_id: null, resume_parsing: false, use_claim_resume: false });
+    expect(form.resume_file?.name).toBe("cv.pdf");
+    expect(screen.getByText("selector")).toBeInTheDocument();
+  });
+
+  it("lets it be removed", async () => {
+    render(<Harness deferUpload />);
+    await act(async () => onFileChange(pdf()));
+
+    await act(async () => onFileChange(null));
+
+    expect(form).toMatchObject({ resume_file: null, resume_id: null });
+  });
+});
 
 describe("Step 6 resume upload (RE-REQ-021)", () => {
   it("parses when a file is added and keeps the resume id", async () => {

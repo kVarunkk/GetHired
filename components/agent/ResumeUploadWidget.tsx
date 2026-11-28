@@ -1,9 +1,11 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { FileUp, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { uploadResumeAction } from "@/app/actions/upload-resume-file";
+import { ResumePreview } from "@/helpers/resume-selector/ResumePreview";
+import { useOnboardingOffers } from "@/components/onboarding/use-onboarding-offers";
 import { RESUME_FILE_ACCEPT, resumeFileProblem } from "@/helpers/resume/config";
 
 export type ResumeUploadOutput = { resumeId: string } | { cancelled: true };
@@ -20,6 +22,21 @@ export default function ResumeUploadWidget({
   const [file, setFile] = useState<File | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
+  const { freeUpload } = useOnboardingOffers();
+  const [fileUrl, setFileUrl] = useState<string | null>(null);
+
+  // The picked file stays in the browser: this URL is only for its preview and
+  // download, and is dropped when the pick changes.
+  useEffect(() => {
+    if (!file) return;
+    const url = URL.createObjectURL(file);
+    setFileUrl(url);
+    return () => {
+      URL.revokeObjectURL(url);
+      setFileUrl(null);
+    };
+  }, [file]);
+  const isPdf = !!file && /\.pdf$/i.test(file.name);
 
   const chooseFile = (selected: File | undefined) => {
     setFile(null);
@@ -37,6 +54,7 @@ export default function ResumeUploadWidget({
     try {
       const formData = new FormData();
       formData.append("file", file);
+      formData.append("surface", "agent");
       const result = await uploadResumeAction(formData);
       if (result.success && result.resumeId) {
         onComplete({ resumeId: result.resumeId });
@@ -57,6 +75,7 @@ export default function ResumeUploadWidget({
         Upload your resume
       </div>
       {reason && <p className="text-sm text-muted-foreground">{reason}</p>}
+      {freeUpload && <p className="text-sm text-muted-foreground">This upload is free.</p>}
       <label htmlFor={inputId} className="sr-only">
         Resume file
       </label>
@@ -68,6 +87,15 @@ export default function ResumeUploadWidget({
         onChange={(event) => chooseFile(event.target.files?.[0])}
         className="w-full cursor-pointer rounded-lg border border-dashed border-brand/40 bg-background p-3 text-sm text-muted-foreground file:mr-3 file:cursor-pointer file:rounded-md file:border-0 file:bg-secondary file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 disabled:cursor-not-allowed"
       />
+      {file && (
+        // Browsers can't show a Word file, so it can only be downloaded.
+        <ResumePreview
+          name={file.name}
+          previewUrl={isPdf ? fileUrl : null}
+          noPreview={!isPdf}
+          downloadUrl={fileUrl}
+        />
+      )}
       {error && (
         <p role="alert" className="text-sm text-destructive">
           {error}

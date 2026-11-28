@@ -37,6 +37,7 @@ describe("createAgentTools", () => {
         "pickResumeForJob",
         "improveResume",
         "reviewResumeChanges",
+        "reviewProfileUpdates",
         "getResumeContent",
         "createResume",
         "updateResume",
@@ -48,6 +49,8 @@ describe("createAgentTools", () => {
         "listScreeningInterviews",
         "getInterviewAnalysis",
         "createInterview",
+        "getOnboardingStatus",
+        "saveOnboardingProgress",
         "completeOnboarding",
         "saveMemory",
         "deleteMemory",
@@ -101,12 +104,14 @@ describe("createAgentTools", () => {
     ]);
   });
 
-  it("leaves requestResumeUpload, the changes card and the question card to the client (REQ-015, RI-REQ-020)", () => {
+  it("leaves requestResumeUpload, the change cards and the question card to the client (REQ-015, RI-REQ-020)", () => {
     expect(tools.requestResumeUpload.execute).toBeUndefined();
     expect(tools.reviewResumeChanges.execute).toBeUndefined();
     expect(tools.askUser.execute).toBeUndefined();
+    expect(tools.reviewProfileUpdates.execute).toBeUndefined();
     for (const [name, tool] of Object.entries(tools)) {
-      if (!["requestResumeUpload", "reviewResumeChanges", "askUser"].includes(name)) expect(tool.execute, name).toBeTypeOf("function");
+      const client = ["requestResumeUpload", "reviewResumeChanges", "reviewProfileUpdates", "askUser"];
+      if (!client.includes(name)) expect(tool.execute, name).toBeTypeOf("function");
     }
   });
 });

@@ -1,4 +1,5 @@
 import { Button } from "@/components/ui/button";
+import { useOnboardingOffers } from "@/components/onboarding/use-onboarding-offers";
 import { RESUME_FILE_ACCEPT, resumeFileProblem } from "@/helpers/resume/config";
 import { TAICredits } from "@/utils/types";
 import { cn, fetcher, PROFILE_API_KEY } from "@/utils/utils";
@@ -21,6 +22,8 @@ export const UploadResumeParent = ({
     revalidateOnReconnect: false,
   });
   const creditsState = data && data.profile ? data.profile.ai_credits : 0;
+  // An onboarding upload costs nothing, whatever the balance (OB-REQ-055).
+  const { freeUpload } = useOnboardingOffers();
 
   const handleInternalFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const selectedFile = e.target.files?.[0];
@@ -38,7 +41,7 @@ export const UploadResumeParent = ({
 
   return (
     <div>
-      {creditsState < TAICredits.AI_SEARCH_ASK_AI_RESUME ? (
+      {!freeUpload && creditsState < TAICredits.AI_SEARCH_ASK_AI_RESUME ? (
         <div className="bg-amber-50 dark:bg-amber-950/20 border border-amber-100 dark:border-amber-900/50 rounded-2xl p-6 text-center space-y-4">
           <div className="mx-auto w-12 h-12 rounded-full bg-amber-100 dark:bg-amber-900/30 flex items-center justify-center">
             <AlertTriangle className="text-amber-600 w-6 h-6" />
@@ -120,6 +123,7 @@ export const UploadResumeParent = ({
               <p className="text-[10px] text-zinc-500 uppercase tracking-tighter">
                 PDF or Word • Max 2MB
               </p>
+              {freeUpload && <p className="text-xs text-muted-foreground">This upload is free.</p>}
             </div>
           )}
         </div>

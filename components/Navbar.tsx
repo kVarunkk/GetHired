@@ -37,6 +37,7 @@ import { useOpenOutreachCount } from "./outreach/useOpenOutreachCount";
 import useSWR from "swr";
 import { Button } from "./ui/button";
 import ClaudeIcon from "./icons/ClaudeIcon";
+import { SetupSidebarRow } from "./onboarding/SetupChecklist";
 
 /** The MCP setup guide, linked from every signed-in sidebar (both roles). */
 const MCP_HREF = "/mcp";
@@ -395,6 +396,10 @@ export default function NavbarComponent({
               />
             ) : user ? (
               <div className="flex flex-col items-center gap-0.5">
+                {/* Onboarding progress, until the profile is filled. */}
+                {profile?.profile && !profile.profile.filled && !isCompanyUser && (
+                  <SetupSidebarRow open={isMenuOpen} pathname={pathname} />
+                )}
                 {/* GetHired from Claude, Cursor or VS Code: the MCP setup guide. */}
                 <Tooltip delayDuration={100}>
                   <TooltipTrigger asChild>

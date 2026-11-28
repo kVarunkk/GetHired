@@ -13,11 +13,17 @@ const CardLoading = () => <p className="text-xs text-muted-foreground">Loadingâ€
 // Next reads each call's options at build time, so they must be written inline
 // as an object literal, not shared through a variable.
 export const ResumeUploadWidget = dynamic(() => import("./ResumeUploadWidget"), { loading: CardLoading });
+export const UploadedResumeCard = dynamic(() => import("./UploadedResumeCard"), { loading: CardLoading });
 export const AskUserCard = dynamic(() => import("./AskUserCard"), { loading: CardLoading });
 export const AskUserResult = dynamic(() => import("./AskUserCard").then((m) => m.AskUserResult), { loading: CardLoading });
 export const ResumeChangesCard = dynamic(() => import("./ResumeChangesCard"), { loading: CardLoading });
 export const ResumeChangesResult = dynamic(
   () => import("./ResumeChangesCard").then((m) => m.ResumeChangesResult),
+  { loading: CardLoading },
+);
+export const ProfileUpdatesCard = dynamic(() => import("./ProfileUpdatesCard"), { loading: CardLoading });
+export const ProfileUpdatesResult = dynamic(
+  () => import("./ProfileUpdatesCard").then((m) => m.ProfileUpdatesResult),
   { loading: CardLoading },
 );
 export const ResumeEditApprovalDetails = dynamic(
@@ -35,6 +41,8 @@ export const JobAlertApprovalDetails = dynamic(
 export const SalaryApprovalWarning = dynamic(() =>
   import("./SalaryApprovalWarning").then((m) => m.SalaryApprovalWarning),
 );
+
+export const OnboardingBonusNote = dynamic(() => import("./OnboardingBonusNote").then((m) => m.OnboardingBonusNote));
 
 // Recruiter cards and widgets.
 export const ResumeImportWidget = dynamic(() => import("./recruiter/ResumeImportWidget"), { loading: CardLoading });

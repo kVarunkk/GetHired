@@ -17,6 +17,7 @@ import { cn } from "@/utils/utils";
 import type { ResumeUploadOutput } from "./ResumeUploadWidget";
 import type { AskUserOutput } from "./AskUserCard";
 import type { ResumeChangesOutput } from "./ResumeChangesCard";
+import type { ProfileUpdatesOutput } from "@/helpers/user/profile-updates";
 import type { CandidateResumeOutput } from "./recruiter/CandidateResumeWidget";
 import type { ResumeImportOutput } from "./recruiter/ResumeImportWidget";
 import type { SpreadsheetImportOutput } from "./recruiter/SpreadsheetImportWidget";
@@ -50,11 +51,15 @@ import {
   OutreachApprovalDetails,
   PipelineApprovalDetails,
   ResumeChangesCard,
+  ProfileUpdatesCard,
+  ProfileUpdatesResult,
   ResumeChangesResult,
   ResumeEditApprovalDetails,
   ResumeImportWidget,
   ResumeUploadWidget,
+  UploadedResumeCard,
   RoleApprovalDetails,
+  OnboardingBonusNote,
   SalaryApprovalWarning,
   SchedulingApprovalDetails,
   SpreadsheetImportWidget,
@@ -81,6 +86,7 @@ export type ClientToolOutput =
   | SpreadsheetImportOutput
   | CandidateResumeOutput
   | ResumeChangesOutput
+  | ProfileUpdatesOutput
   | AskUserOutput;
 type ToolOutputHandler = (toolCallId: string, output: ClientToolOutput, tool?: string) => void;
 
@@ -113,6 +119,7 @@ const TOOL_LABELS: Record<string, { running: string; done: string; action: strin
   pickResumeForJob: { running: "Comparing your resumes…", done: "Compared your resumes", action: "compare your resumes" },
   improveResume: { running: "Reading your resume…", done: "Suggested changes", action: "suggest changes" },
   reviewResumeChanges: { running: "Choose your changes", done: "Reviewed the changes", action: "show the changes" },
+  reviewProfileUpdates: { running: "Update your profile?", done: "Answered the profile update", action: "show the profile update" },
   getResumeReview: { running: "Loading the review…", done: "Loaded the review", action: "load the review" },
   getResumeContent: { running: "Reading the resume…", done: "Read the resume", action: "read the resume" },
   createResume: { running: "Creating the resume…", done: "Created the resume", action: "create the resume" },
@@ -133,6 +140,8 @@ const TOOL_LABELS: Record<string, { running: string; done: string; action: strin
   },
   getInterviewAnalysis: { running: "Reading the interview feedback…", done: "Read the interview feedback", action: "read the interview feedback" },
   createInterview: { running: "Setting up the interview…", done: "Set up the interview", action: "set up the interview" },
+  getOnboardingStatus: { running: "Checking your setup…", done: "Checked your setup", action: "check your setup" },
+  saveOnboardingProgress: { running: "Saving your progress…", done: "Saved your progress", action: "save your setup progress" },
   completeOnboarding: { running: "Setting up your profile…", done: "Profile set up", action: "set up your profile" },
   saveMemory: { running: "Remembering…", done: "Saved to memory", action: "save a memory" },
   deleteMemory: { running: "Forgetting…", done: "Removed from memory", action: "remove a memory" },
@@ -446,6 +455,7 @@ const FIELD_LABELS: Record<string, string> = {
   visaSponsorshipRequired: "Needs visa sponsorship",
   jobDescription: "Job description",
   name: "Name",
+  phone: "Phone",
   // Recruiter job posts.
   title: "Title",
   description: "Description",
@@ -466,6 +476,9 @@ const formatValue = (value: unknown) =>
         ? "Yes"
         : "No"
       : String(value);
+
+/** Shown elsewhere on the card, or part of another field (the phone's country). */
+const HIDDEN_APPROVAL_FIELDS = ["questions", "applicationForm", "phoneCountry"];
 
 /** JL-REQ-031: the approval card's question per target state. */
 const JOB_STATE_APPROVAL_TITLE: Record<JobPostState, string> = {
@@ -503,8 +516,11 @@ function describeJobStateInput(input: unknown): (readonly [string, string])[] {
  */
 const describeInput = (input: unknown) =>
   Object.entries((input ?? {}) as Record<string, unknown>)
-    .filter(([key]) => !/Ids?$/.test(key) && key !== "questions" && key !== "applicationForm")
-    .map(([key, value]) => [FIELD_LABELS[key] ?? key, formatValue(value)] as const);
+    .filter(([key]) => !/Ids?$/.test(key) && !HIDDEN_APPROVAL_FIELDS.includes(key))
+    .map(([key, value]) => [
+      FIELD_LABELS[key] ?? key,
+      key === "phone" && value === "" ? "Remove the saved number" : formatValue(value),
+    ] as const);
 
 /** Indigo: the agent is waiting on the user. */
 function ActionCard({ children }: { children: React.ReactNode }) {
@@ -785,6 +801,7 @@ function ApprovalCard({
         </dl>
       )}
       {SALARY_APPROVAL_TOOLS.includes(name) && <SalaryApprovalWarning input={part.input} />}
+      {isOnboarding && <OnboardingBonusNote />}
       {FORM_APPROVAL_TOOLS.includes(name) && <ApplicationFormApprovalDetails input={part.input} />}
       {(name === "confirmImport" || name === "addCandidate") && <LawfulBasisNotice input={part.input} />}
       <div className="flex gap-2">
@@ -1196,7 +1213,9 @@ function OutputStep({ name, output }: { name: string; output: unknown }) {
               </Link>
             </>
           }
-        />
+        >
+          <UploadedResumeCard resumeId={result.resumeId} />
+        </Step>
       );
     }
     if (result.cancelled) {
@@ -1315,6 +1334,20 @@ function ToolStep({
           );
         }
       }
+      if (name === "reviewProfileUpdates" && part.state === "input-available") {
+        const offerId = (part.input as { offerId?: string } | undefined)?.offerId;
+        if (offerId) {
+          return (
+            <Step tone="yours" label={labels.running}>
+              <ProfileUpdatesCard
+                offerId={offerId}
+                onComplete={latest ? (output) => onToolOutput(part.toolCallId, output, name) : undefined}
+                collapsed={!latest}
+              />
+            </Step>
+          );
+        }
+      }
       if (name === "requestResumeUpload" && part.state === "input-available") {
         const reason = (part.input as { reason?: string } | undefined)?.reason;
         return (
@@ -1351,6 +1384,13 @@ function ToolStep({
             </Step>
           );
         }
+      }
+      if (name === "reviewProfileUpdates") {
+        return (
+          <Step tone="done" label={labels.done}>
+            <ProfileUpdatesResult output={part.output as ProfileUpdatesOutput} />
+          </Step>
+        );
       }
       return <OutputStep name={name} output={part.output} />;
     case "output-error":

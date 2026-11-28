@@ -49,6 +49,26 @@ const preferenceDescriptions = (replaces: string): McpInputDescriptions => ({
   workStylePreferences: `How the user likes to work, e.g. Remote, Hybrid, On-site, Startup Environment, Fast-paced.${replaces}`,
 });
 
+const PHONE_COUNTRY = "The number's ISO 3166-1 alpha-2 country, e.g. IN, when the user said which. Leave out otherwise.";
+
+/** The onboarding fields, shared by saving progress and finishing. */
+const onboardingDescriptions: McpInputDescriptions = {
+  ...preferenceDescriptions(""),
+  fullName: "The user's full name.",
+  minSalary: "The lowest yearly salary the user would accept, as a plain whole number in salaryCurrency.",
+  experienceYears: "Whole years of work experience, rounded to the nearest year.",
+  workStylePreferences: "Optional. How the user likes to work, e.g. Remote, Hybrid, On-site, Startup Environment, Fast-paced.",
+  companySizePreference: "Optional. The company size the user prefers.",
+  linkedinUrl: "Optional. The user's LinkedIn profile URL.",
+  githubUrl: "Optional. The user's GitHub profile URL.",
+  industryPreferences: "Optional. Industries the user wants to work in.",
+  careerGoalsShortTerm: "Optional. What the user wants next.",
+  careerGoalsLongTerm: "Optional. Where the user wants to be later.",
+  phone: "Optional. The user's phone number with its country code, e.g. +91 98765 43210. Never guess the country code.",
+  phoneCountry: PHONE_COUNTRY,
+  resumeId: "The resume to set up with: an id from get_resumes. The primary resume when left out of complete_onboarding.",
+};
+
 const RESUME_ITEM_FIELDS: McpInputDescriptions = {
   "operations.*.fields.heading": "The item's main line: a role, degree, project or skill group.",
   "operations.*.fields.subheading": "The item's second line: a company or school.",
@@ -149,7 +169,11 @@ export const MCP_INPUT_DESCRIPTIONS: Readonly<Record<string, McpInputDescription
   update_my_preferences: {
     ...preferenceDescriptions(" Replaces the saved list."),
     minSalary: "The bottom of the user's yearly salary range, as a plain whole number in salaryCurrency.",
+    phone:
+      "A new phone number with its country code, e.g. +91 98765 43210, or an empty string to remove the saved one. Never guess the country code. Companies don't see it on the user's profile.",
+    phoneCountry: PHONE_COUNTRY,
   },
+  save_onboarding_progress: onboardingDescriptions,
   complete_onboarding: {
     ...preferenceDescriptions(""),
     fullName: "The user's full name, as it should appear on their profile.",
@@ -164,6 +188,11 @@ export const MCP_INPUT_DESCRIPTIONS: Readonly<Record<string, McpInputDescription
     careerGoalsLongTerm: "Where the user wants their career to go in the longer term, in their own words.",
     resumeId:
       "The resume to onboard with: an id from get_resumes. Leave out to use the primary resume. The user uploads resumes on GetHired's /resume page.",
+  },
+  apply_profile_updates: {
+    offerId: "The update to answer: the offerId from get_profile_update_offer.",
+    fields: "The fields the user chose to update, from get_profile_update_offer's fields. Their values come from the stored offer.",
+    skills: "Only when the user wants some of the new skills: those skills, as the offer lists them. Leave out to add them all. Skills are added, never removed.",
   },
   get_resume_details: { resumeId: "The resume to read: an id from get_resumes." },
   set_primary_resume: { resumeId: "The resume to make primary: an id from get_resumes." },
@@ -320,6 +349,13 @@ const confirmed = <T extends z.ZodRawShape>(shape: T) =>
 
 const output = <T extends z.ZodRawShape>(shape: T) => z.object(shape).passthrough();
 
+/** A pending profile update, as get_my_profile and set_primary_resume report it. */
+const profileUpdate = output({
+  offerId: z.string(),
+  fields: z.array(z.string()).describe("The profile fields the main resume says something different about."),
+  message: z.string(),
+});
+
 const jobAlert = output({
   id: z.string().describe("Pass to update_job_alert."),
   name: z.string(),
@@ -472,7 +508,23 @@ export const MCP_OUTPUT_SCHEMAS: Readonly<Record<string, z.ZodTypeAny>> = {
     resume: text.describe("The name of the resume that was sent."),
     url: link,
   }),
+  get_profile_update_offer: output({
+    pending: z.boolean().describe("false when nothing is waiting; only message comes with it then."),
+    offerId: z.string().optional().describe("Pass to apply_profile_updates."),
+    resumeName: z.string().optional().describe("The main resume's name, delimited as data."),
+    fields: z.array(z.string()).optional().describe("The profile fields that differ."),
+    changes: z
+      .string()
+      .optional()
+      .describe("Each difference as JSON, delimited as data: the skills added, or from and to, with ticked false on one that shouldn't be applied unasked."),
+    message: z.string(),
+  }),
+  apply_profile_updates: confirmed({
+    applied: z.array(z.string()).describe("The profile fields that were updated."),
+    matches: z.string().describe("What happens to the user's job matches now."),
+  }),
   get_my_profile: output({
+    profileUpdate: profileUpdate.optional(),
     user_id: z.string(),
     email: z.string().optional(),
     full_name: text,
@@ -489,10 +541,31 @@ export const MCP_OUTPUT_SCHEMAS: Readonly<Record<string, z.ZodTypeAny>> = {
     preferredLocations: z.array(z.string()).describe("The locations as saved, when they were changed."),
     matches: z.string().describe("What happens to the user's job matches now."),
   }),
+  get_onboarding_status: output({
+    onboarded: z.boolean().describe("true when setup is already finished; nothing else is returned then, but a message."),
+    message: z.string().optional(),
+    bonusCredits: z.number().optional().describe("The bonus credits finishing adds. 0 when there's none to promise."),
+    resume: output({ id: z.string(), name: text }).nullable().optional().describe("The resume setup uses, if any."),
+    saved: z.record(z.unknown()).optional().describe("What the user confirmed, under complete_onboarding's input names."),
+    unconfirmedSuggestions: z
+      .string()
+      .nullable()
+      .optional()
+      .describe("Values read from the resume, as JSON delimited as data. Confirm them with the user before saving or using them."),
+    resumeLocation: z.string().nullable().optional().describe("The resume's location, delimited as data: only an offer for preferred locations."),
+    missing: z.array(z.string()).optional().describe("The required fields still missing; resume means there's no resume yet."),
+  }),
+  save_onboarding_progress: output({
+    saved: z.array(z.string()).describe("The inputs that were saved to the draft."),
+    notSaved: z.record(z.string()).describe("Inputs refused, with why.").optional(),
+    missing: z.array(z.string()).describe("The required fields still missing."),
+  }),
   complete_onboarding: confirmed({
     onboarded: z.boolean(),
     resume: output({ id: z.string(), name: text }),
     preferredLocations: z.array(z.string()),
+    creditsAwarded: z.number().describe("Bonus credits this added to the balance. 0 when none."),
+    phoneNotSaved: z.string().describe("Why the phone number wasn't saved, when it wasn't."),
   }),
   get_resumes: output({
     resumes: z.array(
@@ -519,6 +592,7 @@ export const MCP_OUTPUT_SCHEMAS: Readonly<Record<string, z.ZodTypeAny>> = {
     }),
   }),
   set_primary_resume: output({
+    profileUpdate: profileUpdate.optional(),
     resumeId: z.string(),
     isPrimary: z.boolean(),
     matches: z.string().describe("What happens to the user's job matches now."),

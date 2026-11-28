@@ -354,6 +354,16 @@ export enum PostHogEvent {
 
   McpToolCall = "mcp_tool_call",
 
+  // Applicant onboarding (OB-REQ-090). Captured through captureOnboardingEvent only.
+  OnboardingStarted = "onboarding_started",
+  // Profile updates from a new resume (OB-REQ-114): the surface and counts only.
+  ProfileUpdateOffered = "profile_update_offered",
+  ProfileUpdateApplied = "profile_update_applied",
+  ProfileUpdateDismissed = "profile_update_dismissed",
+  OnboardingResumeAdded = "onboarding_resume_added",
+  OnboardingProgressSaved = "onboarding_progress_saved",
+  OnboardingCompleted = "onboarding_completed",
+
   // Resume editor (RE-REQ-110). Never resume text, contact details or parse_notes.
   ResumeParsed = "resume_parsed",
   ResumeSaved = "resume_saved",
