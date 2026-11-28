@@ -172,7 +172,7 @@ describe("completeOnboarding tool", () => {
     });
   });
 
-  it("passes the MCP surface on, and reports the start (OB-REQ-090)", async () => {
+  it("passes the MCP surface on, and leaves reporting the start to the saves (OB-REQ-090)", async () => {
     tools = createOnboardingTools(toolContext(supabase.client, { surface: "mcp" }));
     supabase.queue("resumes", { data: readyResume, error: null });
 
@@ -180,7 +180,8 @@ describe("completeOnboarding tool", () => {
     await flushAfter();
 
     expect(vi.mocked(completeApplicantOnboarding).mock.calls[0][2]).toMatchObject({ surface: "mcp" });
-    expect(captureOnboardingEvent).toHaveBeenCalledWith("onboarding_started", "u1", { surface: "mcp" });
+    // The draft save or the completion helper reports it, so the tool doesn't count it twice.
+    expect(captureOnboardingEvent).not.toHaveBeenCalled();
   });
 
   it("uses the primary resume when none is given", async () => {
@@ -270,8 +271,7 @@ describe("getOnboardingStatus tool", () => {
       onboarded: false,
       resume: { id: RESUME.id, name: "CV" },
       saved: { fullName: "Ada" },
-      // No credit copy while the flag is off.
-      bonusCredits: 0,
+      bonusCredits: 5,
     });
     expect(result.saved).not.toHaveProperty("topSkills");
     expect(result.unconfirmedSuggestions).toContain("<resume_suggestions>");

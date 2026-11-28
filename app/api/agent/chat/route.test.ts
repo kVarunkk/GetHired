@@ -1202,11 +1202,10 @@ describe("POST /api/agent/chat: onboarding_started (OB-REQ-090)", () => {
     await flushAfter();
   };
 
-  it("is captured when an applicant sends the onboarding prompt", async () => {
+  it("isn't captured for the onboarding prompt: the first save reports the start", async () => {
     await send(ONBOARDING_PROMPT);
 
-    expect(starts()).toHaveLength(1);
-    expect(starts()[0][0]).toMatchObject({ distinctId: "u1", properties: { surface: "agent" } });
+    expect(starts()).toHaveLength(0);
   });
 
   it("isn't captured for any other message", async () => {

@@ -23,6 +23,9 @@ const ALLOWED: Record<string, string> = {
   "app/company/applications/(entity)/[application_id]/resume/page.tsx": "the company's resume view through the snapshot (RE-REQ-005)",
   "app/api/company/applications/[id]/resume/export/route.ts": "the download of that same view (RE-REQ-063)",
   "app/company/profiles/[profile_id]/page.tsx": "only after company_has_candidate_access, and RLS gates the row (RE-REQ-064)",
+  "helpers/user/onboarding-draft.ts": "prefills the owner's onboarding suggestions, scoped to the session user",
+  "helpers/user/profile-update-offers.ts": "compares the owner's resume with their profile, scoped to the resume's owner",
+  "components/agent/UploadedResumeCard.tsx": "shows the owner the resume they uploaded in chat, through the browser client, so RLS limits it to them",
 };
 
 /** Comments removed, so a mention in one doesn't count. */

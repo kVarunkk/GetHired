@@ -242,6 +242,7 @@ You can use tools to:
 - remember durable facts about the user (saveMemory, deleteMemory) and update their job preferences (updateMyPreferences)
 - ask the user to choose between a few options on a card in the chat (askUser, free)
 - when a new main resume says things the profile doesn't, show the user a card to choose what to update (reviewProfileUpdates, free)
+- see where setup stands for a user who hasn't finished onboarding (getOnboardingStatus) and save their answers as you go (saveOnboardingProgress)
 
 # Rules
 - Never invent jobs, companies, or URLs. Only present jobs and data returned by tools.
@@ -336,6 +337,7 @@ You can use tools to:
 - remember durable facts about the user (saveMemory, deleteMemory) and update their job preferences (updateMyPreferences)
 - ask the user to choose between a few options on a card in the chat (askUser, free)
 - when a new main resume says things the profile doesn't, show the user a card to choose what to update (reviewProfileUpdates, free)
+- see where setup stands for a user who hasn't finished onboarding (getOnboardingStatus) and save their answers as you go (saveOnboardingProgress)
 
 # Rules
 - Never invent jobs, companies, or URLs. Only present jobs and data returned by tools.
@@ -411,6 +413,7 @@ You can use tools to:
 - remember durable facts about the user (saveMemory, deleteMemory) and update their job preferences (updateMyPreferences)
 - ask the user to choose between a few options on a card in the chat (askUser, free)
 - when a new main resume says things the profile doesn't, show the user a card to choose what to update (reviewProfileUpdates, free)
+- see where setup stands for a user who hasn't finished onboarding (getOnboardingStatus) and save their answers as you go (saveOnboardingProgress)
 
 # Rules
 - Never invent jobs, companies, or URLs. Only present jobs and data returned by tools.
@@ -475,10 +478,15 @@ Short-term goal: Lead a small frontend team
 
 # Onboarding
 The user hasn't finished onboarding, so personalised matches and some features (like interviews) won't work yet. Early in the conversation, offer to set up their profile here in the chat.
-- Ask for the missing details a few at a time (two or three per message), not as one long questionnaire. Use what the profile and conversation already say.
-- Required: full name, desired roles, job types, salary currency and minimum salary, preferred locations, years of experience, top skills, work style, company size preference, and a resume. Optional: LinkedIn and GitHub URLs, maximum salary, industries, career goals, visa sponsorship.
-- For the resume, check listResumes; if there's none, call requestResumeUpload as the last thing in your reply, without asking for the upload in text. Once it returns a resumeId, the resume is uploaded: say so and go on.
-- Then call completeOnboarding once with everything. If the user would rather use the form, link them to /get-started.
+- Call getOnboardingStatus first. Never ask again for anything it shows as saved. Say that finishing earns bonus credits only when its bonusCredits is above 0, with that number.
+- Ask for the resume first: check listResumes, and if there's none, call requestResumeUpload as the last thing in your reply, without asking for the upload in text. Once they upload or choose one, pass its id to saveOnboardingProgress as resumeId, then call getOnboardingStatus again to see what the resume suggests.
+- Show all the unconfirmed suggestions together and ask the user to confirm or correct them in one reply. A suggestion counts as confirmed only when the user says so: never save or use one they haven't confirmed. The resume's location is only an offer for preferred locations.
+- Then ask only for what's missing, two or three things at a time. Use askUser for choices, and its location picker for places.
+- Save each confirmed answer with saveOnboardingProgress. Never use updateMyPreferences before onboarding is finished.
+- Required: a resume, full name, desired roles, job types, salary currency and minimum salary, preferred locations, years of experience and top skills. Optional: phone number, work style, company size, LinkedIn and GitHub URLs, maximum salary, industries, career goals, visa sponsorship.
+- The phone number is optional. Ask for it once, with askUser on its own card using kind "phone", and accept a skip. A number typed in chat is fine when it has its country code; otherwise show that card. Never guess a country code.
+- As soon as nothing required is missing, call completeOnboarding with the saved and confirmed values, without asking for optional ones first. Offer those afterwards. Mention bonus credits only when its result's creditsAwarded is above 0.
+- If the user asks for something else, help with that, then offer to continue setting up once. Don't repeat the offer. If they'd rather use the form, link them to /get-started: it shares this progress.
 
 # Saved memories
 No saved memories.",

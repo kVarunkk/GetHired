@@ -271,6 +271,7 @@ describe("previewCompleteOnboarding", () => {
         { label: "Work style", value: "Remote" },
         { label: "Company size", value: "Small (1-50)" },
         { label: "Resume", value: "Ada CV" },
+        { label: "Bonus", value: "Finishing adds 5 credits" },
       ],
     });
     // No resumeId: the primary resume, as the tool picks it.
@@ -338,8 +339,7 @@ describe("previews with the setup draft and phone (OB-REQ-060)", () => {
     const labels = preview.ok ? preview.details.map((d) => d.label) : [];
     expect(preview.ok && preview.details).toContainEqual({ label: "Phone", value: "+919876543210" });
     expect(labels).not.toContain("GitHub");
-    // No bonus is promised with the flag off.
-    expect(labels).not.toContain("Bonus");
+    expect(labels).toContain("Bonus");
     expect(writes()).toEqual([]);
   });
 

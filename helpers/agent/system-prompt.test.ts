@@ -192,7 +192,7 @@ describe("buildSystemPrompt", () => {
       expect(prompt).toContain("# Onboarding");
       const section = prompt.slice(prompt.indexOf("# Onboarding"));
       expect(section).toContain("completeOnboarding");
-      expect(section).toContain("a few at a time");
+      expect(section).toContain("two or three things at a time");
       expect(section).toContain("requestResumeUpload");
     });
 
