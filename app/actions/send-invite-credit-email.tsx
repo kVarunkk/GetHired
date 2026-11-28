@@ -11,6 +11,7 @@ import { deploymentUrl } from "@/utils/formatters";
 import { sendEmail } from "@/utils/email";
 import { eventCaptureServerException } from "@/helpers/posthog/EventCaptureServerException";
 import { APPLICANT_HOME } from "@/helpers/user/home-path";
+import { isBlockedSignupEmail, PLUS_EMAIL_MESSAGE } from "@/helpers/user/signup-email";
 
 const URL = deploymentUrl();
 
@@ -29,6 +30,8 @@ export async function sendInviteEmail(invitedEmail: string) {
     const parsedEmail = z.string().trim().toLowerCase().email().safeParse(invitedEmail);
     if (!parsedEmail.success) throw new Error("Enter a valid email address.");
     invitedEmail = parsedEmail.data;
+    // A referral creates the invitee's account, and earns the referrer credits.
+    if (isBlockedSignupEmail(invitedEmail)) throw new Error(PLUS_EMAIL_MESSAGE);
 
     const serviceRoleSupabase = createServiceRoleClient();
 

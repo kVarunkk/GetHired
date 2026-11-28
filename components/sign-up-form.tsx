@@ -25,6 +25,7 @@ import GoogleAuthBtn from "./GoogleAuthBtn";
 import { sendSignupEmail } from "@/app/actions/sign-up-email";
 import { safeReturnPath } from "@/helpers/user/home-path";
 import { GENERIC_EMAIL_MESSAGE, isGenericEmail } from "@/helpers/user/company-email";
+import { isBlockedSignupEmail, PLUS_EMAIL_MESSAGE } from "@/helpers/user/signup-email";
 
 const signUpSchema = (isCompany: boolean) =>
   z
@@ -32,6 +33,7 @@ const signUpSchema = (isCompany: boolean) =>
       email: z
         .string()
         .email({ message: "Invalid email address." })
+        .refine((email) => !isBlockedSignupEmail(email), { message: PLUS_EMAIL_MESSAGE })
         .refine(
           (email) => {
             if (isCompany) {

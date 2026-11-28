@@ -20,6 +20,7 @@ import {
 import { findOpenInvite, joinPath } from "@/helpers/team/invite-token";
 import { INVALID_INVITE_MESSAGE } from "@/helpers/team/errors";
 import { GENERIC_EMAIL_MESSAGE, isGenericEmail } from "@/helpers/user/company-email";
+import { isBlockedSignupEmail, PLUS_EMAIL_MESSAGE } from "@/helpers/user/signup-email";
 
 const URL = deploymentUrl();
 
@@ -47,6 +48,11 @@ export async function sendSignupEmail(
 ) {
   const serviceRoleSupabase = createServiceRoleClient();
   const inviteToken = options.inviteToken;
+
+  // Every sign-up, invitees included. The form checks it too.
+  if (isBlockedSignupEmail(email)) {
+    return { success: false, error: PLUS_EMAIL_MESSAGE };
+  }
 
   // Invite mode needs an open invite for this email, or it would be a way to
   // create a company account with no company.
