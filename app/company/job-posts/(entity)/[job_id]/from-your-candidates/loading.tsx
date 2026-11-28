@@ -2,7 +2,7 @@ import { ListSkeleton, SectionSkeleton } from "@/components/skeletons";
 
 export default function Loading() {
   return (
-    <SectionSkeleton actions={1}>
+    <SectionSkeleton>
       <ListSkeleton rows={6} action />
     </SectionSkeleton>
   );
