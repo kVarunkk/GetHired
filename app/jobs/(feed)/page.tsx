@@ -218,7 +218,12 @@ export default async function JobsPage({
       typeof record?.message === "string" ? record.message : String(e);
     error = message;
 
-    reportError(`[JOBS PAGE] Failed during ${trace.stage}:`, e);
+    // The message and code are in the text: the dev overlay can show a
+    // Supabase error object as just `{}`.
+    reportError(
+      `[JOBS PAGE] Failed during ${trace.stage}: ${message} (code: ${record?.code ?? "none"})`,
+      e,
+    );
     await eventCaptureServerException({
       error: e instanceof Error ? e : new Error(message),
       distinctId: trace.distinctId,
