@@ -32,10 +32,12 @@ import { Step5CareerGoals } from "./onboarding-steps/Step5";
 import { Step6ResumeUpload } from "./onboarding-steps/Step6";
 import { Step7ReviewSubmit } from "./onboarding-steps/Step7";
 import { isValidUrl, PROFILE_API_KEY } from "@/utils/utils";
-import { AlertCircle, Loader2, Sparkles } from "lucide-react";
+import { AlertCircle, Sparkles } from "lucide-react";
 import Link from "next/link";
 import PageHeader from "./PageHeader";
 import StickyActionBar from "./StickyActionBar";
+import { Skeleton } from "./ui/skeleton";
+import { FormSkeleton } from "./skeletons";
 import {
   agentPromptHref,
   ONBOARDING_PROMPT,
@@ -129,7 +131,8 @@ export const OnboardingForm: React.FC<{
   });
 
   const [isLoading, setIsLoading] = useState(false);
-  const [stepLoading, setStepLoading] = useState(false);
+  // True until the user and their saved profile have loaded.
+  const [stepLoading, setStepLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [formErrors, setFormErrors] = useState<
     Partial<Record<keyof IFormData, string>>
@@ -194,7 +197,6 @@ export const OnboardingForm: React.FC<{
 
   useEffect(() => {
     const fetchUserAndData = async () => {
-      setStepLoading(true);
       const supabase = createClient();
 
       const {
@@ -519,26 +521,31 @@ export const OnboardingForm: React.FC<{
           </>
         }
       />
-      <div className="flex flex-col gap-5 max-w-2xl w-full">
-        <div className="flex flex-col gap-3 rounded-xl border p-4 sm:flex-row sm:items-center sm:justify-between">
-          <p className="text-sm text-muted-foreground">
-            {isOnboarded
-              ? "Want a second opinion? The agent can review your profile and suggest improvements."
-              : "Rather chat? The agent can set up your profile for you."}
-          </p>
-          <Button asChild variant="brand" className="shrink-0">
-            <Link
-              href={agentPromptHref(agentPrompt)}
-              onClick={() => savePendingPrompt(agentPrompt)}
-            >
-              <Sparkles className="h-4 w-4" />
+      {stepLoading ? (
+        // The card's wording depends on whether the profile is complete.
+        <Skeleton className="h-24 w-full max-w-2xl rounded-xl sm:h-[74px]" />
+      ) : (
+        <div className="flex flex-col gap-5 max-w-2xl w-full">
+          <div className="flex flex-col gap-3 rounded-xl border p-4 sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-sm text-muted-foreground">
               {isOnboarded
-                ? "Improve with the Agent"
-                : "Complete with the Agent"}
-            </Link>
-          </Button>
+                ? "Want a second opinion? The agent can review your profile and suggest improvements."
+                : "Rather chat? The agent can set up your profile for you."}
+            </p>
+            <Button asChild variant="brand" className="shrink-0">
+              <Link
+                href={agentPromptHref(agentPrompt)}
+                onClick={() => savePendingPrompt(agentPrompt)}
+              >
+                <Sparkles className="h-4 w-4" />
+                {isOnboarded
+                  ? "Improve with the Agent"
+                  : "Complete with the Agent"}
+              </Link>
+            </Button>
+          </div>
         </div>
-      </div>
+      )}
 
       {claimPrefill && (
         <p className="max-w-2xl rounded-xl border p-4 text-sm text-muted-foreground">
@@ -548,8 +555,9 @@ export const OnboardingForm: React.FC<{
       )}
 
       {stepLoading ? (
-        <div className="h-20 w-full max-w-2xl flex items-center justify-center">
-          <Loader2 className="animate-spin h-5 w-5 text-muted-foreground" />
+        <div className="flex w-full max-w-2xl flex-col gap-6">
+          <Skeleton className="mt-4 h-2 w-full rounded-full" />
+          <FormSkeleton fields={5} />
         </div>
       ) : (
         <Card className="flex w-full max-w-2xl flex-col gap-6 !border-none !p-0 shadow-none">
