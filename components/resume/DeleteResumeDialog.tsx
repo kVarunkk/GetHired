@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Loader2 } from "lucide-react";
 import toast from "react-hot-toast";
 import { deleteResumeAction } from "@/app/actions/resumes/delete-resume";
+import { refreshSetupProgress } from "@/components/onboarding/refresh-setup-progress";
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -37,6 +38,7 @@ export default function DeleteResumeDialog({
     if (result?.ok) {
       onOpenChange(false);
       toast.success("Resume deleted.");
+      void refreshSetupProgress();
       onDeleted(resume.id);
     } else {
       toast.error(result?.error ?? "We couldn't delete this resume. Please try again.");

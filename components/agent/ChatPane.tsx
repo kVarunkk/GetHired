@@ -23,6 +23,7 @@ import ScrollToBottomButton from "./ScrollToBottomButton";
 import MessageParts, { hasVisibleParts, StepNode, type ClientToolOutput } from "./MessageParts";
 import { AGENT_ROLE_UI, APPLICANT_STARTERS, type AgentRoleId } from "./roles";
 import { cn } from "@/utils/utils";
+import { useSetupRefresh } from "./use-setup-refresh";
 
 /** The applicant's starter prompts. */
 export const SUGGESTED_PROMPTS = APPLICANT_STARTERS;
@@ -161,6 +162,8 @@ export default function ChatPane({
       onFinish?.();
     },
   });
+
+  useSetupRefresh(messages);
 
   const busy = status === "submitted" || status === "streaming";
   // The reply being streamed right now, whose new words fade in.

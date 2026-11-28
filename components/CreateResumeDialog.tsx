@@ -23,6 +23,7 @@ import useSWR from "swr";
 import { fetcher, PROFILE_API_KEY } from "@/utils/utils";
 import { createResumeAction } from "@/app/actions/resumes/create-resume";
 import { uploadResumeAction } from "@/app/actions/upload-resume-file";
+import { refreshSetupProgress } from "@/components/onboarding/refresh-setup-progress";
 import { useProgress } from "react-transition-progress";
 import { TResumeReviewResume } from "@/utils/types/review.types";
 
@@ -59,7 +60,10 @@ export default function CreateResumeDialog() {
     const result = await createResumeAction().catch(() => null);
     setIsCreating(false);
 
-    if (result?.ok) openEditor(result.resumeId);
+    if (result?.ok) {
+      void refreshSetupProgress();
+      openEditor(result.resumeId);
+    }
     else setUploadError(result?.error ?? "We couldn't create this resume. Please try again.");
   };
 
@@ -76,6 +80,7 @@ export default function CreateResumeDialog() {
 
       if (result.success && result.resumeId) {
         toast.success("Resume added. Check it over.");
+        void refreshSetupProgress();
         // RE-REQ-020: the parse opens in the editor.
         openEditor(result.resumeId);
       } else {

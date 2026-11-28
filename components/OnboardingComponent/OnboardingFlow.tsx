@@ -6,7 +6,6 @@ import { useRouter } from "next/navigation";
 import { AlertCircle, Loader2, Sparkles } from "lucide-react";
 import toast from "react-hot-toast";
 import { useProgress } from "react-transition-progress";
-import { mutate } from "swr";
 import { checkOnboardingResumeAction } from "@/app/actions/onboarding/check-onboarding-resume";
 import { chooseOnboardingResumeAction } from "@/app/actions/onboarding/choose-onboarding-resume";
 import { previewProfileUpdateAction } from "@/app/actions/onboarding/preview-profile-update";
@@ -20,10 +19,10 @@ import {
 } from "@/helpers/agent/prompt-draft";
 import type { OnboardingClaimPrefill } from "@/helpers/candidates/claim-prefill-form";
 import { APPLICANT_HOME } from "@/helpers/user/home-path";
+import { refreshSetupProgress } from "@/components/onboarding/refresh-setup-progress";
 import { ONBOARDING_BONUS_CREDITS, PROFILE_UPDATE_OFFERS_ENABLED } from "@/helpers/user/onboarding-config";
 import type { OnboardingState } from "@/helpers/user/onboarding-draft";
 import type { OnboardingStep } from "@/helpers/user/onboarding-progress";
-import { PROFILE_API_KEY } from "@/utils/utils";
 import PageHeader from "../PageHeader";
 import ProfileUpdateList from "../profile-updates/ProfileUpdateList";
 import StickyActionBar from "../StickyActionBar";
@@ -146,6 +145,7 @@ export default function OnboardingFlow(props: Props) {
       .then((event) => {
         inFlight.current = null;
         dispatch(event);
+        if (event.type === "saveSucceeded") void refreshSetupProgress();
       });
   }, []);
 
@@ -332,7 +332,7 @@ export default function OnboardingFlow(props: Props) {
         { id: toastId },
       );
       // The job page we may return to reads this cache, which still says not onboarded.
-      await mutate(PROFILE_API_KEY);
+      await refreshSetupProgress();
       startTransition(() => {
         startProgress();
         router.push(returnTo ?? APPLICANT_HOME);

@@ -7,6 +7,7 @@ import { AlertCircle, Loader2 } from "lucide-react";
 import ResumeSourceSelector from "../ResumeSourceSelector";
 import { TResumeReviewResume } from "@/utils/types/review.types";
 import { fetcher, PROFILE_API_KEY } from "@/utils/utils";
+import { refreshSetupProgress } from "@/components/onboarding/refresh-setup-progress";
 import { uploadResumeAction } from "@/app/actions/upload-resume-file";
 import useSWR from "swr";
 
@@ -30,7 +31,10 @@ export async function uploadResumeFile(
     upload.append("file", file);
     if (replaceResumeId) upload.append("replaceResumeId", replaceResumeId);
     const result = await uploadResumeAction(upload);
-    if (result.success && result.resumeId) return { resumeId: result.resumeId };
+    if (result.success && result.resumeId) {
+      void refreshSetupProgress();
+      return { resumeId: result.resumeId };
+    }
     return { problem: result.error ?? failed };
   } catch {
     return { problem: failed };

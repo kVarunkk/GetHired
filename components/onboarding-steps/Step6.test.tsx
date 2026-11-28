@@ -6,7 +6,7 @@ import type { IFormData } from "../OnboardingComponent";
 import { Step6ResumeUpload } from "./Step6";
 
 vi.mock("@/app/actions/upload-resume-file", () => ({ uploadResumeAction: vi.fn() }));
-vi.mock("swr", () => ({ default: () => ({ data: { profile: { resumes: [] } }, isLoading: false }) }));
+vi.mock("swr", () => ({ default: () => ({ data: { profile: { resumes: [] } }, isLoading: false }), mutate: vi.fn() }));
 
 let onFileChange: (file: File | null) => void;
 vi.mock("../ResumeSourceSelector", () => ({

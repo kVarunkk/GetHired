@@ -3,8 +3,7 @@
 import useSWR from "swr";
 import { getSetupChecklistAction } from "@/app/actions/onboarding/get-setup-checklist";
 import { ONBOARDING_V2_ENABLED } from "@/helpers/user/onboarding-config";
-
-export const SETUP_CHECKLIST_KEY = "onboarding-setup-checklist";
+import { SETUP_CHECKLIST_KEY } from "./setup-checklist-key";
 
 /**
  * The user's setup progress, for everything that points at onboarding. One SWR
@@ -13,7 +12,8 @@ export const SETUP_CHECKLIST_KEY = "onboarding-setup-checklist";
  */
 export function useSetupChecklist(enabled = true) {
   return useSWR(enabled && ONBOARDING_V2_ENABLED ? SETUP_CHECKLIST_KEY : null, () => getSetupChecklistAction(), {
-    revalidateOnFocus: false,
+    // Another tab, or an assistant over MCP, may have moved setup on.
+    revalidateOnFocus: true,
     shouldRetryOnError: false,
   });
 }
