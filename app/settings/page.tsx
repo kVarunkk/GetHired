@@ -102,7 +102,7 @@ export default async function SettingsPage() {
               initialPromotions={info.is_promotion_active ?? false}
             />
             <p className="text-sm text-muted-foreground">
-              The digest is a weekly mix of jobs picked for your profile. Job
+              The digest is a twice-weekly mix of jobs picked for your profile. Job
               alerts, below, email you new jobs for a search you chose.
             </p>
           </Section>
