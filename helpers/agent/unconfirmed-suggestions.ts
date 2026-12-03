@@ -1,0 +1,32 @@
+// A resume suggestion is confirmed only by the user. Saving a value clears its
+// "unconfirmed" mark, so a save that repeats one asks them first: the agent
+// once saved every suggestion in the reply that read them (chat review
+// 2026-11-28).
+
+const normalise = (key: string, value: unknown) => {
+  const text = String(value).trim().toLowerCase();
+  return key === "phone" ? text.replace(/\D/g, "") : text;
+};
+
+/** Whether `given` holds nothing the suggestion doesn't: the same value, or part of the same list. */
+function isFromSuggestion(key: string, given: unknown, suggested: unknown) {
+  if (suggested === undefined || suggested === null) return false;
+  const known = new Set([suggested].flat().map((item) => normalise(key, item)));
+  return [given].flat().every((item) => known.has(normalise(key, item)));
+}
+
+/** The columns in `patch` that only repeat a suggestion the user hasn't confirmed. */
+export function repeatedSuggestions(
+  patch: Record<string, unknown>,
+  state: { draft: Record<string, unknown>; suggested: readonly string[] },
+) {
+  const unconfirmed = new Set(state.suggested);
+  // A suggested country belongs to the suggested number.
+  if (unconfirmed.has("phone")) unconfirmed.add("phone_country");
+  return Object.keys(patch).filter(
+    (key) => unconfirmed.has(key) && isFromSuggestion(key, patch[key], state.draft[key]),
+  );
+}
+
+/** Carried by a tool that saves: the input fields of a call that repeat an unconfirmed suggestion. */
+export type ChecksSuggestions = { unconfirmedIn: (input: unknown) => Promise<string[]> };

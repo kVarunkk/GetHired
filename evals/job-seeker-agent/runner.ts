@@ -1,5 +1,5 @@
 import { generateText, stepCountIs, type LanguageModel, type ModelMessage } from "ai";
-import { agentToolApproval } from "@/helpers/agent/approval";
+import { applicantToolApproval } from "@/helpers/agent/applicant-approval";
 import { AGENT_MAX_STEPS, AGENT_SAFETY_SETTINGS } from "@/helpers/agent/config";
 import { buildSystemPrompt } from "@/helpers/agent/system-prompt";
 import { createWorldTools, type World } from "./fake-world";
@@ -51,7 +51,7 @@ export async function runCase(evalCase: EvalCase, model: LanguageModel): Promise
     }),
     messages: evalCase.messages,
     tools,
-    toolApproval: agentToolApproval,
+    toolApproval: applicantToolApproval,
     providerOptions: { google: { safetySettings: [...AGENT_SAFETY_SETTINGS] } },
     stopWhen: stepCountIs(AGENT_MAX_STEPS),
   });

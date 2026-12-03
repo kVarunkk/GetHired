@@ -1,0 +1,88 @@
+import { generateText, isStepCount, type ModelMessage } from "ai";
+import { MockLanguageModelV4 } from "ai/test";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { createSupabaseMock, type SupabaseMock } from "@/test/utils/supabase-mock";
+import { onboardingRow, onboardingWrites, queueOnboardingRead, queueOnboardingWrite, RESUME } from "@/test/utils/onboarding";
+import { toolContext } from "@/test/utils/tools";
+import { createServiceRoleClient } from "@/lib/supabase/service-role";
+import { applicantToolApproval } from "./applicant-approval";
+import { createOnboardingTools } from "./tools/onboarding";
+
+vi.mock("server-only", () => ({}));
+vi.mock("@/lib/supabase/service-role", () => ({ createServiceRoleClient: vi.fn() }));
+vi.mock("@/helpers/user/onboarding-events", () => ({ captureOnboardingEvent: vi.fn() }));
+vi.mock("next/server", () => ({ after: vi.fn() }));
+
+const usage = {
+  inputTokens: { total: 1, noCache: 1, cacheRead: 0, cacheWrite: 0 },
+  outputTokens: { total: 1, text: 1, reasoning: 0 },
+};
+const saves = (input: object) => ({
+  content: [{ type: "tool-call" as const, toolCallId: "save-1", toolName: "saveOnboardingProgress", input: JSON.stringify(input) }],
+  finishReason: { unified: "tool-calls" as const, raw: undefined },
+  usage,
+  warnings: [],
+});
+const says = {
+  content: [{ type: "text" as const, text: "Done." }],
+  finishReason: { unified: "stop" as const, raw: undefined },
+  usage,
+  warnings: [],
+};
+
+let supabase: SupabaseMock;
+beforeEach(() => {
+  supabase = createSupabaseMock();
+  vi.mocked(createServiceRoleClient).mockReturnValue(supabase.client);
+});
+
+const queueSuggested = () =>
+  queueOnboardingRead(supabase, {
+    row: onboardingRow({ draft: { full_name: "Ada" }, suggested: ["full_name"] }),
+    resumes: [RESUME],
+  });
+
+const run = (model: MockLanguageModelV4, messages: ModelMessage[]) =>
+  generateText({
+    model,
+    messages,
+    tools: createOnboardingTools(toolContext(supabase.client)),
+    toolApproval: applicantToolApproval,
+    stopWhen: isStepCount(3),
+  });
+
+const asked: ModelMessage[] = [{ role: "user", content: "Set up my profile" }];
+
+describe("applicantToolApproval: resume suggestions", () => {
+  it("asks before saving a suggestion, and saves it once approved", async () => {
+    queueSuggested();
+    const first = await run(new MockLanguageModelV4({ doGenerate: [saves({ fullName: "Ada" })] }), asked);
+    const request = first.content.find((part) => part.type === "tool-approval-request");
+
+    expect(request).toBeDefined();
+    expect(onboardingWrites(supabase)).toHaveLength(0);
+
+    // The SDK asks again on replay, then the tool reads and writes.
+    queueSuggested();
+    queueSuggested();
+    queueOnboardingWrite(supabase);
+    await run(new MockLanguageModelV4({ doGenerate: [says] }), [
+      ...asked,
+      ...first.response.messages,
+      { role: "tool", content: [{ type: "tool-approval-response", approvalId: request!.approvalId, approved: true }] },
+    ]);
+
+    expect(onboardingWrites(supabase)[0]).toMatchObject({ draft: { full_name: "Ada" }, suggested: [] });
+  });
+
+  it("saves the user's own answer without asking", async () => {
+    queueSuggested();
+    queueSuggested();
+    queueOnboardingWrite(supabase);
+
+    const result = await run(new MockLanguageModelV4({ doGenerate: [saves({ fullName: "Grace" }), says] }), asked);
+
+    expect(result.content.some((part) => part.type === "tool-approval-request")).toBe(false);
+    expect(onboardingWrites(supabase)[0]).toMatchObject({ draft: { full_name: "Grace" } });
+  });
+});

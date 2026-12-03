@@ -594,6 +594,8 @@ function approvalTitle(name: string, input: unknown) {
       return "Send this application? It uses 1 AI credit, and the company sees these answers.";
     case "completeOnboarding":
       return "Set up your profile with these details?";
+    case "saveOnboardingProgress":
+      return "Save these to your profile setup?";
     case "createResume":
       return "Create this resume?";
     case "updateResume":

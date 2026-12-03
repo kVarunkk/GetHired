@@ -1,4 +1,4 @@
-import { agentToolApproval } from "../approval";
+import { applicantToolApproval } from "../applicant-approval";
 import { AGENT_CONTENT_FILTER_MESSAGE, AGENT_DAILY_MESSAGE_CAP } from "../config";
 import { loadPromptProfile } from "../persistence";
 import { buildSystemPrompt } from "../system-prompt";
@@ -24,6 +24,6 @@ export const applicantRole: AgentRole = {
       requestText: requestText ?? "",
       userText: userText ?? "",
     }),
-  toolApproval: agentToolApproval,
+  toolApproval: applicantToolApproval,
   feedbackMilestones: ["submitApplication", "improveResume", "completeOnboarding", "updateMyPreferences"],
 };

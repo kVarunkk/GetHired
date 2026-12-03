@@ -67,6 +67,8 @@ export function createWorldTools(world: World, requestText: string) {
       if (REAL_TOOLS.includes(name) || !tool.execute) return [name, tool];
       const stub = {
         ...tool,
+        // The fake has no setup draft, so no suggestion is waiting to be confirmed.
+        ...("unconfirmedIn" in tool ? { unconfirmedIn: async () => [] } : {}),
         execute: async () => {
           if (world.toolOutputs && name in world.toolOutputs) return world.toolOutputs[name];
           stubbed.push(name);

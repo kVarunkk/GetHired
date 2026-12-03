@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createOnboardingTools } from "./onboarding";
+import { profileDraftFromResume } from "@/helpers/user/onboarding-prefill";
 import { execTool, toolContext, validateInput } from "@/test/utils/tools";
 import { createSupabaseMock, type SupabaseMock } from "@/test/utils/supabase-mock";
 import { completeApplicantOnboarding } from "@/helpers/user/complete-onboarding";
@@ -19,6 +20,8 @@ vi.mock("@/helpers/user/complete-onboarding", () => ({ completeApplicantOnboardi
 vi.mock("@/lib/supabase/service-role", () => ({ createServiceRoleClient: vi.fn() }));
 vi.mock("@/helpers/locations/aliases", () => ({ canonicalizeLocations: vi.fn() }));
 vi.mock("@/helpers/user/onboarding-events", () => ({ captureOnboardingEvent: vi.fn() }));
+vi.mock("@/helpers/user/onboarding-prefill", () => ({ profileDraftFromResume: vi.fn() }));
+vi.mock("@/helpers/posthog/report-error", () => ({ reportError: vi.fn() }));
 vi.mock("@/helpers/locations/match-resume-location", () => ({ matchResumeLocation: vi.fn(async () => "Pune") }));
 vi.mock("@/helpers/posthog/EventCaptureServerException", () => ({
   eventCaptureServerException: vi.fn(),
@@ -335,6 +338,50 @@ describe("saveOnboardingProgress tool", () => {
       error: "ALREADY_ONBOARDED",
     });
     expect(onboardingWrites(supabase)).toHaveLength(0);
+  });
+
+  const suggestedRow = onboardingRow({
+    draft: { full_name: "Ada", desired_roles: ["Senior Engineer", "Backend Engineer"] },
+    suggested: ["full_name", "desired_roles"],
+  });
+
+  it("names the values of a call that repeat an unconfirmed suggestion", async () => {
+    queueOnboardingRead(supabase, { row: suggestedRow, resumes: [RESUME] });
+
+    expect(
+      await tools.saveOnboardingProgress.unconfirmedIn({ fullName: "ada", desiredRoles: ["Senior Engineer"], jobTypes: ["Fulltime"] }),
+    ).toEqual(["fullName", "desiredRoles"]);
+  });
+
+  it("names none for the user's own values, or for a call with no values", async () => {
+    queueOnboardingRead(supabase, { row: suggestedRow, resumes: [RESUME] });
+
+    expect(await tools.saveOnboardingProgress.unconfirmedIn({ fullName: "Grace" })).toEqual([]);
+    expect(await tools.saveOnboardingProgress.unconfirmedIn({ resumeId: RESUME.id })).toEqual([]);
+  });
+
+  it("names every value when the draft can't be read, so the user is asked", async () => {
+    supabase.queue("user_info", { data: null, error: { message: "down" } });
+
+    expect(await tools.saveOnboardingProgress.unconfirmedIn({ fullName: "Grace" })).toEqual(["fullName"]);
+  });
+
+  it("holds back suggestions read by the same call, which no card could have shown", async () => {
+    const readable = { content: { sections: [] }, contact: null, parsing_failed: false };
+    vi.mocked(profileDraftFromResume).mockResolvedValue({ fields: { full_name: "Ada" }, location: null });
+    queueOnboardingRead(supabase, { resumes: [RESUME] });
+    supabase.queue("resumes", { data: readable, error: null });
+    queueOnboardingRead(supabase, { resumes: [RESUME] });
+    queueOnboardingWrite(supabase);
+    queueOnboardingRead(supabase, {
+      row: onboardingRow({ draft: { full_name: "Ada" }, suggested: ["full_name"] }),
+      resumes: [RESUME],
+    });
+
+    const result = await execTool(tools.saveOnboardingProgress, { resumeId: RESUME.id, fullName: "Ada" });
+
+    expect(result).toMatchObject({ saved: ["resumeId"], needsConfirmation: ["fullName"] });
+    expect(onboardingWrites(supabase)).toHaveLength(1);
   });
 
   it.each([

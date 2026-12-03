@@ -1,11 +1,13 @@
 import { after } from "next/server";
 import { tool } from "ai";
 import { z } from "zod";
+import { repeatedSuggestions, type ChecksSuggestions } from "@/helpers/agent/unconfirmed-suggestions";
 import { wrapInSandbox } from "@/helpers/ai/security";
 import { canonicalizeLocations } from "@/helpers/locations/aliases";
 import { PHONE_ERROR, phoneSchema } from "@/helpers/phone/phone-schema";
 import { completeApplicantOnboarding } from "@/helpers/user/complete-onboarding";
 import { captureOnboardingEvent } from "@/helpers/user/onboarding-events";
+import { reportError } from "@/helpers/posthog/report-error";
 import { PostHogEvent } from "@/utils/types";
 import { bonusOffered, ONBOARDING_BONUS_CREDITS, ONBOARDING_V2_ENABLED } from "@/helpers/user/onboarding-config";
 import {
@@ -141,6 +143,9 @@ export function finishingValues(
   return values;
 }
 
+const NOT_YET_SEEN =
+  "Not saved: these repeat suggestions only just read from the resume, which the user hasn't seen. Show them all, then save the ones the user wants.";
+
 const ALREADY_ONBOARDED = {
   error: "ALREADY_ONBOARDED",
   message: "The user is already onboarded. Use updateMyPreferences to change their profile.",
@@ -150,6 +155,20 @@ const draftError = (error: string) => (error === ALREADY_ONBOARDED_ERROR ? ALREA
 
 export function createOnboardingTools(ctx: AgentToolContext) {
   const { supabase } = ctx;
+
+  /** The input fields of a save that repeat an unconfirmed suggestion. */
+  const unconfirmedIn = async (input: unknown) => {
+    const patch = toProfileColumns((input ?? {}) as Record<string, unknown>);
+    if (Object.keys(patch).length === 0) return [];
+    try {
+      const state = await loadOnboardingState({ supabase, userId: ctx.user.id });
+      return repeatedSuggestions(patch, state).map(fieldName);
+    } catch (error) {
+      reportError("[ONBOARDING_SUGGESTION_CHECK_FAILED]:", error instanceof Error ? error.name : "unknown");
+      // Not knowing, ask.
+      return Object.keys(patch).map(fieldName);
+    }
+  };
 
   return {
     getOnboardingStatus: tool({
@@ -181,21 +200,31 @@ export function createOnboardingTools(ctx: AgentToolContext) {
         }),
     }),
 
-    saveOnboardingProgress: tool({
+    saveOnboardingProgress: Object.assign(tool({
       description:
         "Save onboarding answers the user gave or confirmed, before onboarding is finished. Send only those. It changes the saved draft, not the profile. Pass resumeId when they choose or upload a resume, to get suggestions from it.",
       inputSchema: progressInput,
       execute: ({ resumeId, ...input }) =>
         withToolErrors(ctx, "saveOnboardingProgress", async () => {
+          let readNow = false;
           if (resumeId) {
             const stored = await storeResumeSuggestions(ctx.user, resumeId, ctx.surface);
             if (!stored.ok) return draftError(stored.error);
+            readNow = stored.prefilled > 0;
           }
           const savedResume = resumeId ? ["resumeId"] : [];
           const patch = toProfileColumns(input);
+          // Suggestions read by this very call couldn't be on an approval card.
+          const state =
+            readNow && ctx.surface === "agent" ? await loadOnboardingState({ supabase, userId: ctx.user.id }) : null;
+          const held = state ? repeatedSuggestions(patch, state) : [];
+          for (const column of held) delete patch[column];
+          const needsConfirmation = held.length
+            ? { needsConfirmation: held.map(fieldName), message: NOT_YET_SEEN }
+            : {};
           if (Object.keys(patch).length === 0) {
-            const state = await loadOnboardingState({ supabase, userId: ctx.user.id });
-            return { saved: savedResume, missing: state.progress.missing.map(fieldName) };
+            const { progress } = state ?? (await loadOnboardingState({ supabase, userId: ctx.user.id }));
+            return { saved: savedResume, ...needsConfirmation, missing: progress.missing.map(fieldName) };
           }
           const result = await saveOnboardingDraft(ctx.user, patch, ctx.surface);
           if (!result.ok) return draftError(result.error);
@@ -208,10 +237,11 @@ export function createOnboardingTools(ctx: AgentToolContext) {
             ...(refused.length
               ? { notSaved: Object.fromEntries(refused.map(([column, why]) => [fieldName(column), why])) }
               : {}),
+            ...needsConfirmation,
             missing: result.progress.missing.map(fieldName),
           };
         }),
-    }),
+    }), { unconfirmedIn } satisfies ChecksSuggestions),
 
     completeOnboarding: tool({
       description:
