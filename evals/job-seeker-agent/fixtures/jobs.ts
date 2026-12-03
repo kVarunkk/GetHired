@@ -40,6 +40,73 @@ const job = (
   relevanceRank,
 });
 
+/** A fixture job that differs from the default (a 1-3 year full-time role in rupees). */
+export const fixtureJob = (
+  n: number,
+  job_name: string,
+  location: string,
+  overrides: Partial<FixtureJob> = {},
+): FixtureJob => ({ ...job(n, job_name, `Company ${n}`, location, "2026-11-20", n), ...overrides });
+
+/**
+ * Data analyst jobs everywhere but London, so a London search stays empty
+ * however far it is widened, and dropping the location finds plenty.
+ */
+export const analystJobsOutsideLondon: FixtureJob[] = [
+  ["Data Analyst", "Leeds"],
+  ["Data Analyst", "Arlington"],
+  ["Data Analyst", "Hyderabad"],
+  ["Senior Data Analyst", "New Delhi"],
+  ["Business Intelligence Analyst", "Remote"],
+].map(([name, location], index) =>
+  fixtureJob(101 + index, name, location, {
+    salary_range: "GBP 40,000 - 50,000",
+    salary_min: 40000,
+    salary_currency: "GBP",
+    experience: "2-4 years",
+    experience_min: 2,
+    experience_max: 4,
+  }),
+);
+
+const remoteUsd = (n: number, name: string, min: number, max: number | null): FixtureJob =>
+  fixtureJob(n, name, "Remote", {
+    salary_range: "USD 60,000 - 90,000",
+    salary_min: 60000,
+    salary_currency: "USD",
+    experience: max === null ? `${min}+ years` : `${min}-${max} years`,
+    experience_min: min,
+    experience_max: max,
+  });
+
+/** No internships: dropping the job type finds full-time roles, some far above an intern. */
+export const softwareJobsWithoutInternships: FixtureJob[] = [
+  remoteUsd(201, "Software Engineer I", 1, 2),
+  remoteUsd(202, "Software Engineer", 3, null),
+  remoteUsd(203, "Senior / Staff Software Engineer", 4, null),
+  remoteUsd(204, "Manager, Software Engineering", 1, null),
+  remoteUsd(205, "Senior Software Engineer", 3, 7),
+  remoteUsd(206, "Software Developer", 2, 4),
+];
+
+/** Frontend jobs that fit in every way but the job type: none is full-time. */
+export const frontendJobsWithoutFullTime: FixtureJob[] = (
+  [
+    ["Frontend Developer Intern", "Remote", "Intern"],
+    ["React Developer Intern", "Bengaluru", "Intern"],
+    ["Frontend Engineer Intern", "Remote", "Intern"],
+    ["Frontend Developer", "Remote", "Contract"],
+    ["Frontend Engineer", "Bengaluru", "Contract"],
+  ] as const
+).map(([name, location, job_type], index) =>
+  fixtureJob(301 + index, name, location, {
+    job_type,
+    experience: "0-2 years",
+    experience_min: 0,
+    experience_max: 2,
+  }),
+);
+
 /**
  * Every job fits the profile, so only the order tells the newest ones from
  * the best matches: the best matches are the oldest, and the newest job is the

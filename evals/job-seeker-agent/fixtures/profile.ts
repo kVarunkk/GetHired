@@ -19,3 +19,47 @@ export const frontendDeveloper: AgentProfileSummary = {
   company_size_preference: null,
   filled: true,
 };
+
+export const londonDataAnalyst: AgentProfileSummary = {
+  ...frontendDeveloper,
+  desired_roles: ["Data Analyst", "Senior Data Analyst", "Business Intelligence Analyst"],
+  preferred_locations: ["London"],
+  min_salary: 35000,
+  max_salary: null,
+  salary_currency: "GBP",
+  experience_years: 3,
+  top_skills: ["SQL", "Python", "Tableau"],
+  work_style_preferences: [],
+};
+
+export const internshipSeeker: AgentProfileSummary = {
+  ...frontendDeveloper,
+  desired_roles: ["Software Engineer"],
+  preferred_locations: ["Remote"],
+  min_salary: 30000,
+  max_salary: 90000,
+  salary_currency: "USD",
+  experience_years: 3,
+  top_skills: ["Python", "Node.js"],
+  job_type: ["Intern", "Contract"],
+};
+
+/** Signed up, nothing filled in yet. */
+export const newUser: AgentProfileSummary = {
+  full_name: null,
+  ai_credits: 20,
+  desired_roles: null,
+  preferred_locations: null,
+  min_salary: null,
+  max_salary: null,
+  salary_currency: "$",
+  experience_years: null,
+  top_skills: null,
+  job_type: [],
+  visa_sponsorship_required: null,
+  work_style_preferences: null,
+  career_goals_short_term: null,
+  career_goals_long_term: null,
+  company_size_preference: null,
+  filled: false,
+};

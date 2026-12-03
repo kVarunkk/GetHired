@@ -15,7 +15,15 @@ export const REAL_TOOLS: readonly string[] = ["searchJobs", "findRelevantJobs"];
 
 export const NOT_AVAILABLE = { error: "This isn't available right now." };
 
-export type World = { profile: AgentProfileSummary; jobs: FixtureJob[]; now: Date };
+export type World = {
+  profile: AgentProfileSummary;
+  jobs: FixtureJob[];
+  now: Date;
+  /** "processing": the personalised matches are still being generated. */
+  matches?: "processing";
+  /** What a tool that doesn't run here answers, by name, in place of the stub. */
+  toolOutputs?: Record<string, unknown>;
+};
 
 export function createWorldTools(world: World, requestText: string) {
   const supabase = createSupabaseMock({
@@ -26,15 +34,16 @@ export function createWorldTools(world: World, requestText: string) {
           data: {
             ...world.profile,
             embedding_new: "eval-embedding",
-            relevant_jobs_update_status: "completed",
-            relevance_started_at: null,
+            relevant_jobs_update_status: world.matches === "processing" ? "progress" : "completed",
+            // The tool times a run against the real clock, not world.now.
+            relevance_started_at: world.matches === "processing" ? new Date().toISOString() : null,
             updated_at: world.now.toISOString(),
           },
           error: null,
         };
       }
       if (call.target === "user_relevant_jobs") {
-        return { data: null, error: null, count: world.jobs.length };
+        return { data: null, error: null, count: world.matches === "processing" ? 0 : world.jobs.length };
       }
       return { data: null, error: { message: `The eval doesn't fake "${call.target}".` } };
     },
@@ -59,6 +68,7 @@ export function createWorldTools(world: World, requestText: string) {
       const stub = {
         ...tool,
         execute: async () => {
+          if (world.toolOutputs && name in world.toolOutputs) return world.toolOutputs[name];
           stubbed.push(name);
           return name === "getMyProfile" ? { profile: world.profile } : NOT_AVAILABLE;
         },

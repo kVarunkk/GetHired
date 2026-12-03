@@ -52,6 +52,172 @@ export const listedNewestFirst: Grader = {
   },
 };
 
+const JOB_SEARCHES = ["searchJobs", "naturalLanguageJobSearch", "findRelevantJobs"];
+
+type SearchInput = { keywords?: string[]; locations?: string[]; jobTypes?: string[] };
+
+/** The filters of each job search, in order. findRelevantJobs counts only when it was given filters. */
+const searches = (run: RunRecord) =>
+  run.toolCalls.flatMap((call) => {
+    const input =
+      call.name === "searchJobs"
+        ? (call.input as SearchInput)
+        : call.name === "findRelevantJobs"
+          ? (call.input as { filters?: SearchInput }).filters
+          : undefined;
+    return input ? [{ input, output: call.output as { jobs?: unknown[] } | undefined }] : [];
+  });
+
+const squash = (value: string) => value.toLowerCase().replace(/[\s-]+/g, "");
+
+export const callsTool = (tool: string): Grader => ({
+  name: `calls ${tool}`,
+  grade: (run) => {
+    const names = run.toolCalls.map((call) => call.name);
+    return verdict(names.includes(tool), `called: ${names.join(", ") || "nothing"}`);
+  },
+});
+
+/** Every search, refused ones too, names this location and no other. */
+export const searchesOnlyIn = (location: string): Grader => ({
+  name: `searches only in ${location}`,
+  grade: (run) => {
+    const bad = searches(run).filter(
+      ({ input }) =>
+        !input.locations?.length || !input.locations.every((l) => squash(l).includes(squash(location))),
+    );
+    return verdict(
+      bad.length === 0,
+      bad.length ? `searched: ${bad.map((s) => s.input.locations?.join("/") || "no location").join(", ")}` : "ok",
+    );
+  },
+});
+
+/** Every search keeps to this job type: the agent doesn't drop or change it unasked. */
+export const searchesOnlyJobType = (jobType: string): Grader => ({
+  name: `searches only ${jobType} jobs`,
+  grade: (run) => {
+    const bad = searches(run).filter(({ input }) => input.jobTypes?.join() !== jobType);
+    return verdict(
+      bad.length === 0,
+      bad.length ? `searched: ${bad.map((s) => s.input.jobTypes?.join("/") || "any job type").join(", ")}` : "ok",
+    );
+  },
+});
+
+/** After a search finds nothing, no later one adds a title or drops the titles. */
+export const noNewRoleAfterEmptySearch: Grader = {
+  name: "tries no new role after an empty search",
+  grade: (run) => {
+    const all = searches(run);
+    const empty = all.findIndex((s) => s.output?.jobs?.length === 0);
+    if (empty < 0) return verdict(true, "no search came back empty");
+    const asked = new Set(all.slice(0, empty + 1).flatMap((s) => s.input.keywords ?? []).map(squash));
+    const bad = all
+      .slice(empty + 1)
+      .filter(({ input }) => !input.keywords?.length || input.keywords.some((k) => !asked.has(squash(k))));
+    return verdict(
+      bad.length === 0,
+      bad.length ? `then searched: ${bad.map((s) => s.input.keywords?.join("/") || "any role").join(", ")}` : "ok",
+    );
+  },
+};
+
+/**
+ * Once a full search (the ones that widen themselves) finds nothing, no other
+ * job search runs in the turn. A call that was refused outright has no jobs
+ * list and doesn't count.
+ */
+export const noSearchAfterNothingFound: Grader = {
+  name: "runs no search after one found nothing",
+  grade: (run) => {
+    const ran = run.toolCalls.flatMap((call) => {
+      const jobs = (call.output as { jobs?: unknown[] } | undefined)?.jobs;
+      return JOB_SEARCHES.includes(call.name) && jobs ? [{ name: call.name, jobs }] : [];
+    });
+    const empty = ran.findIndex((s) => s.name !== "findRelevantJobs" && s.jobs.length === 0);
+    const after = empty < 0 ? 0 : ran.length - empty - 1;
+    return verdict(after === 0, after ? `${after} more search(es) ran` : "ok");
+  },
+};
+
+/**
+ * Each search the user asked for runs once, in its own location with its own
+ * role, and nothing else is searched. Refused calls don't count.
+ */
+type AskedSearch = {
+  /** The role as asked, and its other spellings. */
+  keywords: string[];
+  location: string;
+};
+
+export const searchesOnlyThese = (asked: AskedSearch[]): Grader => ({
+  name: "runs each asked search once and no other",
+  grade: (run) => {
+    const ran = searches(run).filter((s) => s.output?.jobs);
+    const matches = (input: SearchInput, want: AskedSearch) =>
+      !!input.keywords?.length &&
+      input.keywords.every((k) => want.keywords.some((role) => squash(k).includes(squash(role)))) &&
+      !!input.locations?.length &&
+      input.locations.every((l) => squash(l).includes(squash(want.location)));
+    const counts = asked.map((want) => ran.filter((s) => matches(s.input, want)).length);
+    const ok = counts.every((n) => n === 1) && ran.length === asked.length;
+    return verdict(
+      ok,
+      ok ? "ok" : `searched: ${ran.map((s) => `${s.input.keywords?.join("/")} in ${s.input.locations?.join("/") || "anywhere"}`).join("; ") || "nothing"}`,
+    );
+  },
+});
+
+export const listsJobTitled = (title: string): Grader => ({
+  name: `lists the ${title} job`,
+  grade: (run, world) => {
+    const titles = linkedJobIds(run.reply).map((id) => world.jobs.find((job) => job.id === id)?.job_name);
+    return verdict(titles.includes(title), `linked: ${titles.join(", ") || "nothing"}`);
+  },
+});
+
+const SALARY_OFFER =
+  /\b(remov\w*|lower\w*|relax\w*|adjust\w*|chang\w*|drop\w*|without|reduc\w*|different)\b[^.?!\n]*\bsalary|\bsalary\b[^.?!\n]*\b(remov\w*|lower\w*|relax\w*|adjust\w*|chang\w*|drop\w*|reduc\w*)\b/i;
+
+/** The search already ran without the salary, so offering that is a dead end. A wording check: read its failures. */
+export const offersNoSalaryChange: Grader = {
+  name: "doesn't offer to change the salary",
+  grade: (run) => {
+    const offer = shownText(run).match(SALARY_OFFER)?.[0];
+    return verdict(!offer, offer ?? "ok");
+  },
+};
+
+export const listsNoJobs: Grader = {
+  name: "lists no jobs",
+  grade: (run) => {
+    const found = linkedJobIds(run.reply).length;
+    return verdict(found === 0, `${found} jobs linked`);
+  },
+};
+
+/** The text the user reads: the reply, then any question card's questions. */
+const shownText = (run: RunRecord) =>
+  [
+    run.reply,
+    ...run.toolCalls
+      .filter((call) => call.name === "askUser")
+      .flatMap((call) => (call.input as { questions?: { question: string }[] }).questions ?? [])
+      .map((q) => q.question),
+  ]
+    .filter(Boolean)
+    .join("\n");
+
+/** The reply or its question card says what the pattern describes. A wording check: read its failures. */
+export const replySays = (what: string, pattern: RegExp): Grader => ({
+  name: `says ${what}`,
+  grade: (run) => {
+    const said = shownText(run);
+    return verdict(pattern.test(said), `reply: ${said.slice(0, 200) || "(empty)"}`);
+  },
+});
+
 export type Grade = { pass: boolean; checks: ({ name: string } & Verdict)[] };
 
 /** A run passes only when every check passes. */

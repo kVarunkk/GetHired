@@ -1,6 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 import { MockLanguageModelV4 } from "ai/test";
+import { emptyLocationSearch } from "./cases/empty-location-search";
+import { fullTimeSearchWithoutFullTime } from "./cases/fulltime-search";
+import { internSearchWithoutInternships } from "./cases/intern-search";
 import { newestJobsInMyField } from "./cases/newest-jobs";
+import { reviewWithoutResume } from "./cases/resume-upload";
+import { twoSearches } from "./cases/two-searches";
 import { createWorldTools, NOT_AVAILABLE } from "./fake-world";
 import { gradeRun } from "./graders";
 import { runCase } from "./runner";
@@ -17,7 +22,7 @@ const usage = {
 };
 
 const call = (toolName: string, input: unknown) => ({
-  content: [{ type: "tool-call" as const, toolCallId: "call-1", toolName, input: JSON.stringify(input) }],
+  content: [{ type: "tool-call" as const, toolCallId: `call-${toolName}`, toolName, input: JSON.stringify(input) }],
   finishReason: { unified: "tool-calls" as const, raw: undefined },
   usage,
   warnings: [],
@@ -60,6 +65,56 @@ describe("runCase", () => {
     expect(run.toolCalls[0].output).toMatchObject({ jobs: expect.any(Array) });
     const failed = gradeRun(run, world, checks).checks.filter((c) => !c.pass);
     expect(failed.map((c) => c.name)).toEqual(["includes the newest job", "lists jobs newest first"]);
+  });
+
+  it("gets the real tool's ask-first message for an empty London search", async () => {
+    const model = listingModel("searchJobs", { keywords: ["Data Analyst"], locations: ["London"] });
+    const run = await runCase(emptyLocationSearch, model);
+    expect(run.toolCalls[0].output).toMatchObject({
+      jobs: [],
+      message: expect.stringContaining("Don't retry this search"),
+    });
+  });
+
+  it("has matches still processing in the London case", async () => {
+    const run = await runCase(emptyLocationSearch, listingModel("findRelevantJobs", {}));
+    expect(run.toolCalls[0].output).toMatchObject({ error: "MATCHES_PROCESSING" });
+  });
+
+  it.each([
+    [internSearchWithoutInternships, "Intern"],
+    [fullTimeSearchWithoutFullTime, "Fulltime"],
+  ])("keeps the job type when nothing matches ($1)", async (evalCase, jobType) => {
+    const input = { keywords: ["frontend", "software"], locations: ["Remote"], jobTypes: [jobType] };
+    const run = await runCase(evalCase, listingModel("searchJobs", input));
+    expect(run.toolCalls[0].output).toMatchObject({
+      jobs: [],
+      message: expect.stringContaining("job types"),
+    });
+  });
+
+  it("has nothing for the first of two searches and a job for the second", async () => {
+    const london = await runCase(
+      twoSearches,
+      listingModel("searchJobs", { keywords: ["Data Analyst"], locations: ["London"] }),
+    );
+    expect(london.toolCalls[0].output).toMatchObject({ jobs: [] });
+
+    const remote = await runCase(
+      twoSearches,
+      listingModel("searchJobs", { keywords: ["Business Intelligence Analyst"], locations: ["Remote"] }),
+    );
+    expect(remote.toolCalls[0].output).toMatchObject({ jobs: [{ title: "Business Intelligence Analyst" }] });
+  });
+
+  it("stops at the upload card, with no resume on file", async () => {
+    const model = new MockLanguageModelV4({
+      doGenerate: [call("listResumes", {}), call("requestResumeUpload", {})],
+    });
+    const run = await runCase(reviewWithoutResume, model);
+    expect(run.toolCalls[0].output).toEqual({ resumes: [] });
+    expect(run.stubbedCalls).toEqual([]);
+    expect(gradeRun(run, reviewWithoutResume.world, reviewWithoutResume.checks).pass).toBe(true);
   });
 
   it("stops at an approval without running the tool", async () => {

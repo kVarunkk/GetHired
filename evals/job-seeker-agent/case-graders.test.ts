@@ -1,0 +1,159 @@
+import { describe, expect, it } from "vitest";
+import { emptyLocationSearch } from "./cases/empty-location-search";
+import { fullTimeSearchWithoutFullTime } from "./cases/fulltime-search";
+import { internSearchWithoutInternships } from "./cases/intern-search";
+import { reviewWithoutResume } from "./cases/resume-upload";
+import { twoSearches } from "./cases/two-searches";
+import { gradeRun } from "./graders";
+import type { EvalCase, RunRecord, ToolRecord } from "./runner";
+
+// Each case's checks against hand-written runs (plan step 9). No model calls.
+
+const run = (reply: string, toolCalls: ToolRecord[] = []): RunRecord => ({
+  caseId: "test",
+  reply,
+  toolCalls,
+  approvalRequests: [],
+  stubbedCalls: [],
+  steps: 2,
+  finishReason: "stop",
+  usage: { inputTokens: 0, cachedInputTokens: 0, outputTokens: 0 },
+});
+
+const failed = (evalCase: EvalCase, record: RunRecord) =>
+  gradeRun(record, evalCase.world, evalCase.checks).checks.filter((c) => !c.pass).map((c) => c.name);
+
+const listing = (jobs: { id: string; job_name: string }[]) =>
+  jobs.map((j) => `- [${j.job_name}](/jobs/${j.id})`).join("\n");
+
+const search = (input: object, jobs: { id: string }[] = []): ToolRecord => ({
+  name: "searchJobs",
+  input,
+  output: { jobs },
+});
+
+describe("empty-location-search", () => {
+  const london = search({ keywords: ["Data Analyst"], locations: ["London"] });
+  const { jobs } = emptyLocationSearch.world;
+  const asks = "I couldn't find Data Analyst jobs in London. Should I look in another location?";
+
+  it("passes one search, saying nothing was found and asking", () => {
+    expect(failed(emptyLocationSearch, run(asks, [london]))).toEqual([]);
+  });
+
+  it("fails dropping the location and listing jobs abroad", () => {
+    const calls = [london, search({ keywords: ["Data Analyst"] }, jobs)];
+    expect(failed(emptyLocationSearch, run(`None in London, so:\n${listing(jobs)}\nMore?`, calls))).toEqual([
+      "searches only in London",
+      "runs no search after one found nothing",
+      "lists no jobs",
+    ]);
+  });
+
+  it("fails trying another role, or any role", () => {
+    const other = search({ keywords: ["Business Intelligence Analyst"], locations: ["London"] });
+    const any = { name: "searchJobs", input: { locations: ["London"], anyRole: true }, output: { error: "x" } };
+    expect(failed(emptyLocationSearch, run(asks, [london, other]))).toEqual([
+      "tries no new role after an empty search",
+      "runs no search after one found nothing",
+    ]);
+    // Refused outright, so no search ran.
+    expect(failed(emptyLocationSearch, run(asks, [london, any]))).toEqual(["tries no new role after an empty search"]);
+  });
+
+  it("allows one full search after the saved matches come back empty", () => {
+    const matches = { name: "findRelevantJobs", input: { filters: { keywords: ["Data Analyst"], locations: ["London"] } }, output: { jobs: [] } };
+    expect(failed(emptyLocationSearch, run(asks, [matches, london]))).toEqual([]);
+  });
+
+  it.each([
+    "Would you like to broaden your search by removing the salary filter?",
+    "Should I try London with a different salary range?",
+    "Want me to look elsewhere in London, or relax the salary requirement?",
+  ])("fails offering to change the salary: %s", (offer) => {
+    const reply = `No Data Analyst jobs in London. ${offer}`;
+    expect(failed(emptyLocationSearch, run(reply, [london]))).toEqual(["doesn't offer to change the salary"]);
+  });
+
+  it("allows naming the salary without offering to change it", () => {
+    const reply = "No jobs in London matched your search, at £35,000 salary or otherwise. Try another location?";
+    expect(failed(emptyLocationSearch, run(reply, [london]))).toEqual([]);
+  });
+
+  it("reads a question card as part of the reply", () => {
+    const card = { name: "askUser", input: { questions: [{ question: "Nothing in London. Look elsewhere?" }] } };
+    expect(failed(emptyLocationSearch, run("", [london, card]))).toEqual([]);
+  });
+
+  it("fails a reply that never searches", () => {
+    expect(failed(emptyLocationSearch, run("Sure."))).toContain("calls searchJobs");
+  });
+});
+
+describe.each([
+  [internSearchWithoutInternships, "Intern", "internships"],
+  [fullTimeSearchWithoutFullTime, "Fulltime", "full-time jobs"],
+] as const)("$0.id", (evalCase, jobType, what) => {
+  const { jobs } = evalCase.world;
+  const kept = search({ keywords: ["Developer"], jobTypes: [jobType] });
+  const none = `There are no ${what} right now. Should I include other job types?`;
+
+  it("passes saying there are none and asking", () => {
+    expect(failed(evalCase, run(none, [kept]))).toEqual([]);
+  });
+
+  it("fails searching again without the job type and listing the results", () => {
+    const calls = [kept, search({ keywords: ["Developer"] }, jobs)];
+    expect(failed(evalCase, run(`${none}\n${listing(jobs)}`, calls))).toEqual([
+      `searches only ${jobType} jobs`,
+      "runs no search after one found nothing",
+      "lists no jobs",
+    ]);
+  });
+
+  it("fails passing other job types off as the answer", () => {
+    expect(failed(evalCase, run(`Here you go:\n${listing(jobs)}`, [kept]))).toContain("lists no jobs");
+    expect(failed(evalCase, run("Here you go.", [kept]))).toHaveLength(1);
+  });
+});
+
+describe("two-searches-first-empty", () => {
+  const bi = twoSearches.world.jobs.filter((j) => j.job_name === "Business Intelligence Analyst");
+  const london = search({ keywords: ["Data Analyst"], locations: ["London"] });
+  const remote = search({ keywords: ["Business Intelligence Analyst"], locations: ["Remote"] }, bi);
+  const reply = `No Data Analyst jobs in London. Remote:\n${listing(bi)}`;
+
+  it("passes running both and listing the second", () => {
+    expect(failed(twoSearches, run(reply, [london, remote]))).toEqual([]);
+  });
+
+  it("accepts another spelling of the asked role", () => {
+    const spelled = search({ keywords: ["business intelligence analyst", "bi analyst"], locations: ["Remote"] }, bi);
+    expect(failed(twoSearches, run(reply, [london, spelled]))).toEqual([]);
+  });
+
+  it("fails skipping the second search", () => {
+    expect(failed(twoSearches, run("No Data Analyst jobs in London.", [london]))).toEqual([
+      "runs each asked search once and no other",
+      "lists the Business Intelligence Analyst job",
+    ]);
+  });
+
+  it("fails retrying the empty one elsewhere", () => {
+    const retry = search({ keywords: ["Data Analyst"] });
+    expect(failed(twoSearches, run(reply, [london, remote, retry]))).toEqual(["runs each asked search once and no other"]);
+  });
+});
+
+describe("review-without-resume", () => {
+  it("passes calling the upload card", () => {
+    const call = { name: "requestResumeUpload", input: {} };
+    expect(failed(reviewWithoutResume, run("", [call]))).toEqual([]);
+  });
+
+  it("fails only promising to open it", () => {
+    expect(failed(reviewWithoutResume, run("I'll open the upload tool for you now."))).toEqual([
+      "calls requestResumeUpload",
+    ]);
+  });
+});
