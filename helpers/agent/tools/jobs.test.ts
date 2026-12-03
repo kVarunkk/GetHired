@@ -540,7 +540,7 @@ describe("findRelevantJobs tool", () => {
     });
 
     expect(supabase.callsFor("user_info")[0].chain).toEqual([
-      { method: "select", args: ["embedding_new, filled, relevant_jobs_update_status, relevance_started_at, updated_at"] },
+      { method: "select", args: ["embedding_new, filled, relevant_jobs_update_status, relevance_started_at, updated_at, experience_years"] },
       { method: "eq", args: ["user_id", "u1"] },
       { method: "maybeSingle", args: [] },
     ]);
@@ -620,6 +620,25 @@ describe("findRelevantJobs tool for an onboarded user", () => {
     supabase.queue("user_relevant_jobs", { data: null, count: 40, error: null });
 
     expect(await execTool(tools.findRelevantJobs, {})).toMatchObject({ jobs: [COMPACT_JOB] });
+  });
+
+  it("marks the matches that ask far more experience than the user has", async () => {
+    supabase.queue("user_info", { data: { ...onboarded("completed"), experience_years: 5 }, error: null });
+    supabase.queue("user_relevant_jobs", { data: null, count: 40, error: null });
+    vi.mocked(searchJobs).mockResolvedValueOnce({
+      ok: true,
+      data: [
+        { id: "senior", experience_min: 12 },
+        { id: "reachable", experience_min: 6 },
+      ],
+      totalCount: 2,
+    } as never);
+
+    const result = (await execTool(tools.findRelevantJobs, {})) as { jobs: object[]; message: string };
+
+    expect(result.jobs[0]).toMatchObject({ experienceGap: expect.stringContaining("12+ years") });
+    expect(result.jobs[1]).not.toHaveProperty("experienceGap");
+    expect(result.message).toContain("experienceGap");
   });
 
   it("still searches an empty feed once generation completed", async () => {

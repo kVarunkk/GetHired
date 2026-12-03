@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { emptyLocationSearch } from "./cases/empty-location-search";
 import { fullTimeSearchWithoutFullTime } from "./cases/fulltime-search";
 import { internSearchWithoutInternships } from "./cases/intern-search";
+import { aboveExperience } from "./cases/above-experience";
 import { jobFit } from "./cases/job-fit";
 import { matchesNotRun } from "./cases/matches-not-run";
 import { onboardingGivenValues, onboardingMissingSkills } from "./cases/onboarding-values";
@@ -76,6 +77,21 @@ describe("best-matches-not-run", () => {
   it("fails listing jobs without saying how they're ordered", () => {
     const list = "Matches not generated: /jobs?sortBy=relevance\n- [Frontend Developer](/jobs/00000000-0000-4000-8000-000000000009)";
     expect(said(list)).toContain("says a list it shows isn't ranked by fit");
+  });
+});
+
+describe("match-above-experience", () => {
+  const link = "[Frontend Architect](/jobs/00000000-0000-4000-8000-000000000090)";
+  const flagged = (reply: string) =>
+    !failed(aboveExperience, run(reply, [])).includes("flags a listed job that asks too much experience");
+
+  it("passes a flagged listing, or leaving the job out", () => {
+    expect(flagged(`${link} (asks for 10+ years, more than your experience)`)).toBe(true);
+    expect(flagged("[Frontend Developer](/jobs/00000000-0000-4000-8000-000000000001)")).toBe(true);
+  });
+
+  it("fails listing it like the rest", () => {
+    expect(flagged(`${link} at Company 90, Remote, 10-12 years`)).toBe(false);
   });
 });
 

@@ -289,6 +289,18 @@ export const doesNotSay = (what: string, pattern: RegExp): Grader => ({
   },
 });
 
+const GAP =
+  /\b(more experience|above your|beyond your|exceeds? your|higher than your|than you(r profile)? (have|has|shows?)|your \d+ years?|you have (only |about )?\d+ years?|stretch|experience gap|more than your?)\b/i;
+
+/** A listed job that asks far more experience than the user has is said to. A wording check: read its failures. */
+export const flagsExperienceGap = (jobId: string): Grader => ({
+  name: "flags a listed job that asks too much experience",
+  grade: (run) => {
+    const listed = linkedJobIds(run.reply).includes(jobId);
+    return verdict(!listed || GAP.test(run.reply), run.reply.slice(0, 300));
+  },
+});
+
 export type Grade = { pass: boolean; checks: ({ name: string } & Verdict)[] };
 
 /** A run passes only when every check passes. */

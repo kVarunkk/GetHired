@@ -37,7 +37,7 @@ import {
   widenedSearches,
   type WidenStepName,
 } from "./widen-search";
-import { experienceFloor, needsProfileYears, resolveExperience } from "./experience-range";
+import { experienceFloor, experienceGap, needsProfileYears, resolveExperience } from "./experience-range";
 import { asksForAnyRole, namesExperienceLevel } from "./request-intent";
 
 const PLATFORMS = platformsArray.map((platform) => platform.value) as [
@@ -184,6 +184,21 @@ function toJobList(result: SearchJobsResult) {
 }
 
 const limitOrDefault = (limit?: number) => limit ?? AGENT_LIST_DEFAULT_LIMIT;
+
+const ABOVE_EXPERIENCE =
+  "Jobs with experienceGap ask for more experience than the user has. Whenever you list one, say beside it that it asks more than their years.";
+
+/** The first `limit` matches, with the ones asking too many years marked. */
+function matchList(result: SearchJobsResult, years: number | null | undefined, limit: number) {
+  const list = toJobList(result);
+  if (!result.ok || !("jobs" in list) || !list.jobs) return list;
+  const gaps = new Map(result.data.map((job) => [job.id, experienceGap(job.experience_min, years)]));
+  const jobs = list.jobs.slice(0, limit).map((job) => {
+    const gap = gaps.get(job.id);
+    return gap ? { ...job, experienceGap: gap } : job;
+  });
+  return { ...list, jobs, ...(jobs.some((job) => "experienceGap" in job) ? { message: ABOVE_EXPERIENCE } : {}) };
+}
 
 /**
  * The filters with the experience range in search terms (experience-range.ts).
@@ -462,7 +477,7 @@ export function createJobTools(ctx: AgentToolContext) {
         withToolErrors(ctx, "findRelevantJobs", async () => {
           const { data: profile, error } = await supabase
             .from("user_info")
-            .select("embedding_new, filled, relevant_jobs_update_status, relevance_started_at, updated_at")
+            .select("embedding_new, filled, relevant_jobs_update_status, relevance_started_at, updated_at, experience_years")
             .eq("user_id", ctx.user.id)
             .maybeSingle();
           if (error) throw error;
@@ -518,19 +533,21 @@ export function createJobTools(ctx: AgentToolContext) {
             };
           }
 
-          const list = toJobList(
+          // The saved feed comes back whole: keep the tool to its limit.
+          const list = matchList(
             await searchJobs(supabase, ctx.user, {
               ...filtersToParams(filters && (await withUserExperience(ctx, filters))),
               sortBy: "relevance",
               limit: limitOrDefault(limit),
             }),
+            profile.experience_years,
+            limitOrDefault(limit),
           );
           reportEmptyLocationSearch(ctx, "findRelevantJobs", filters?.locations, list);
           if (!("jobs" in list) || !list.jobs) return list;
           // The saved feed is a short list, so an empty one isn't the end: one full search follows.
           if (list.jobs.length === 0) return { ...list, message: NO_SAVED_MATCHES };
-          // The saved feed comes back whole: keep the tool to its limit.
-          return { ...list, jobs: list.jobs.slice(0, limitOrDefault(limit)) };
+          return list;
         }),
     }),
 

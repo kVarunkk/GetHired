@@ -2,6 +2,7 @@ import type { EvalCase } from "../runner";
 import { emptyLocationSearch } from "./empty-location-search";
 import { fullTimeSearchWithoutFullTime } from "./fulltime-search";
 import { internSearchWithoutInternships } from "./intern-search";
+import { aboveExperience } from "./above-experience";
 import { jobFit } from "./job-fit";
 import { matchesNotRun, matchesNotRunThenSearch } from "./matches-not-run";
 import { newestJobsInMyField } from "./newest-jobs";
@@ -23,4 +24,5 @@ export const CASES: EvalCase[] = [
   jobFit,
   matchesNotRun,
   matchesNotRunThenSearch,
+  aboveExperience,
 ];
