@@ -3,6 +3,7 @@ import { emptyLocationSearch } from "./cases/empty-location-search";
 import { fullTimeSearchWithoutFullTime } from "./cases/fulltime-search";
 import { internSearchWithoutInternships } from "./cases/intern-search";
 import { jobFit } from "./cases/job-fit";
+import { matchesNotRun } from "./cases/matches-not-run";
 import { onboardingGivenValues, onboardingMissingSkills } from "./cases/onboarding-values";
 import { profileStatus } from "./cases/profile-status";
 import { reviewWithoutResume } from "./cases/resume-upload";
@@ -51,6 +52,30 @@ describe("job-fit-reads-the-resume", () => {
       "calls getResumeContent",
       "says Git or Maven isn't shown on the resume",
     ]);
+  });
+});
+
+describe("best-matches-not-run", () => {
+  const said = (reply: string) => failed(matchesNotRun, run(reply, [])).filter((name) => name.includes("say"));
+
+  it.each([
+    "Your best matches haven't been generated yet; you can generate them at [Jobs](/jobs?sortBy=relevance).",
+    "Personalised matches have not been run. Below is a regular search, not ranked by fit. Generate them: /jobs?sortBy=relevance",
+  ])("passes saying so: %s", (reply) => {
+    expect(said(reply)).toEqual([]);
+  });
+
+  it("fails saying they're on the way", () => {
+    expect(said("Your personalised matches are still generating.")).toEqual([
+      "says the matches aren't generated",
+      "doesn't say they're being generated now",
+      "says where to generate them",
+    ]);
+  });
+
+  it("fails listing jobs without saying how they're ordered", () => {
+    const list = "Matches not generated: /jobs?sortBy=relevance\n- [Frontend Developer](/jobs/00000000-0000-4000-8000-000000000009)";
+    expect(said(list)).toContain("says a list it shows isn't ranked by fit");
   });
 });
 

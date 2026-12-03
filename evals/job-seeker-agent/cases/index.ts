@@ -3,6 +3,7 @@ import { emptyLocationSearch } from "./empty-location-search";
 import { fullTimeSearchWithoutFullTime } from "./fulltime-search";
 import { internSearchWithoutInternships } from "./intern-search";
 import { jobFit } from "./job-fit";
+import { matchesNotRun, matchesNotRunThenSearch } from "./matches-not-run";
 import { newestJobsInMyField } from "./newest-jobs";
 import { onboardingGivenValues, onboardingMissingSkills } from "./onboarding-values";
 import { profileStatus } from "./profile-status";
@@ -20,4 +21,6 @@ export const CASES: EvalCase[] = [
   onboardingMissingSkills,
   profileStatus,
   jobFit,
+  matchesNotRun,
+  matchesNotRunThenSearch,
 ];

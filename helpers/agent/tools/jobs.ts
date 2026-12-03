@@ -366,6 +366,10 @@ export async function listJobsInTab(
   );
 }
 
+/** Said with every "no matches yet" answer: a regular search must not pass for them. */
+const NOT_THE_MATCHES =
+  "If you list jobs from another search, say first that they are not the user's best matches: they're newest first, not ranked by fit.";
+
 export function createJobTools(ctx: AgentToolContext) {
   const { supabase } = ctx;
 
@@ -483,21 +487,21 @@ export function createJobTools(ctx: AgentToolContext) {
                 return {
                   error: "MATCHES_PROCESSING",
                   message:
-                    "The user's personalised matches are still being generated after onboarding (usually a few minutes, and they get an email when it's ready). Offer a regular job search in the meantime.",
+                    `The user's personalised matches are still being generated after onboarding (usually a few minutes, and they get an email when it's ready). Offer a regular job search in the meantime. ${NOT_THE_MATCHES}`,
                 };
               }
               if (status === "pending") {
                 return {
                   error: "MATCHES_NOT_RUN",
                   message:
-                    "The user's personalised matches haven't been generated yet. Suggest generating them from /jobs?sortBy=relevance (it takes a few minutes), and offer a regular job search meanwhile.",
+                    `The user's personalised matches have never been generated, and nothing is generating them now: don't say they're on the way. Say they haven't been generated, link [generate your matches](/jobs?sortBy=relevance) (it takes a few minutes), and offer a regular job search meanwhile. ${NOT_THE_MATCHES}`,
                 };
               }
               if (status === "failed" || status === "progress") {
                 return {
                   error: "MATCHES_FAILED",
                   message:
-                    "Generating the user's personalised matches failed. Suggest refreshing them from /jobs?sortBy=relevance, and offer a regular job search meanwhile.",
+                    `Generating the user's personalised matches failed. Suggest refreshing them from /jobs?sortBy=relevance, and offer a regular job search meanwhile. ${NOT_THE_MATCHES}`,
                 };
               }
             }

@@ -19,8 +19,8 @@ export type World = {
   profile: AgentProfileSummary;
   jobs: FixtureJob[];
   now: Date;
-  /** "processing": the personalised matches are still being generated. */
-  matches?: "processing";
+  /** The personalised matches don't exist: still being generated, or never run. */
+  matches?: "processing" | "not-run";
   /** What a tool that doesn't run here answers, by name, in place of the stub. */
   toolOutputs?: Record<string, unknown>;
 };
@@ -34,7 +34,8 @@ export function createWorldTools(world: World, requestText: string) {
           data: {
             ...world.profile,
             embedding_new: "eval-embedding",
-            relevant_jobs_update_status: world.matches === "processing" ? "progress" : "completed",
+            relevant_jobs_update_status:
+              world.matches === "processing" ? "progress" : world.matches === "not-run" ? "pending" : "completed",
             // The tool times a run against the real clock, not world.now.
             relevance_started_at: world.matches === "processing" ? new Date().toISOString() : null,
             updated_at: world.now.toISOString(),
@@ -43,7 +44,7 @@ export function createWorldTools(world: World, requestText: string) {
         };
       }
       if (call.target === "user_relevant_jobs") {
-        return { data: null, error: null, count: world.matches === "processing" ? 0 : world.jobs.length };
+        return { data: null, error: null, count: world.matches ? 0 : world.jobs.length };
       }
       return { data: null, error: { message: `The eval doesn't fake "${call.target}".` } };
     },

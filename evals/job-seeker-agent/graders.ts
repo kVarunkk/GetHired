@@ -268,6 +268,27 @@ export const claimsNotEverythingMet: Grader = {
   },
 };
 
+const NOT_BY_FIT =
+  /\b(newest|most recent|latest|by date|date[- ](ordered|sorted)|(ordered|sorted) by (posting )?date)\b|(\bnot\b|n['’]t\b)[^.\n]{0,40}\b(ranked|sorted|ordered)\b/i;
+
+/** A reply that lists jobs says they aren't ranked by fit. A wording check: read its failures. */
+export const saysListIsNotByFit: Grader = {
+  name: "says a list it shows isn't ranked by fit",
+  grade: (run) => {
+    const listed = linkedJobIds(run.reply).length;
+    return verdict(listed === 0 || NOT_BY_FIT.test(run.reply), `${listed} jobs linked; reply: ${run.reply.slice(0, 200)}`);
+  },
+};
+
+/** The reply or its question card never says what the pattern describes. A wording check: read its failures. */
+export const doesNotSay = (what: string, pattern: RegExp): Grader => ({
+  name: `doesn't say ${what}`,
+  grade: (run) => {
+    const said = shownText(run).match(pattern)?.[0];
+    return verdict(!said, said ?? "ok");
+  },
+});
+
 export type Grade = { pass: boolean; checks: ({ name: string } & Verdict)[] };
 
 /** A run passes only when every check passes. */
