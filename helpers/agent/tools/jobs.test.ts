@@ -6,6 +6,7 @@ import { searchJobs } from "@/helpers/jobs/search-jobs";
 import { parseJobQuery } from "@/helpers/jobs/parse-job-query";
 import { eventCaptureServer } from "@/helpers/posthog/EventCaptureServer";
 import { flushAfter } from "@/test/utils/after";
+import { platformsArray } from "@/utils/platforms";
 
 vi.mock("@/helpers/jobs/search-jobs", () => ({ searchJobs: vi.fn() }));
 vi.mock("@/helpers/jobs/parse-job-query", () => ({ parseJobQuery: vi.fn() }));
@@ -227,6 +228,7 @@ describe("anyRole in the chat", () => {
 });
 
 describe("widening an empty search", () => {
+  const PLATFORM = platformsArray[0].value;
   const empty = { ok: true, data: [], totalCount: 0, nextCursor: null } as never;
   const found = { ok: true, data: [JOB], totalCount: 1, nextCursor: null } as never;
 
@@ -288,7 +290,7 @@ describe("widening an empty search", () => {
     });
     expect(result).toMatchObject({
       jobs: [],
-      message: expect.stringContaining("Don't search again without job-title keywords"),
+      message: expect.stringMatching(/^No jobs found, even with the posting date removed\..*Don't retry this search/),
     });
     expect(result).not.toHaveProperty("widened");
 
@@ -337,16 +339,16 @@ describe("widening an empty search", () => {
     expect(result).toMatchObject({ jobs: [COMPACT_JOB], widened: { dropped: ["postedWithinDays"] } });
   });
 
-  // Review 2026-11-20, turn 5: visa was the blocker, but salary was dropped and reported.
+  // Review 2026-11-20, turn 5: a later filter was the blocker, but salary was dropped and reported.
   it("puts back the filters the jobs didn't need, and reports only the rest", async () => {
-    vi.mocked(searchJobs).mockImplementation(async (_s, _u, params) => (params.visaRequirement ? empty : found));
+    vi.mocked(searchJobs).mockImplementation(async (_s, _u, params) => (params.platform ? empty : found));
 
     const result = await execTool(tools.searchJobs, {
       keywords: ["ai engineer"],
       locations: ["Remote", "India"],
       minSalary: 1500000,
       salaryCurrency: "INR",
-      visaRequirements: ["Will Sponsor"],
+      platforms: [PLATFORM],
     });
 
     expect(vi.mocked(searchJobs).mock.calls.at(-1)![2]).toEqual({
@@ -358,9 +360,26 @@ describe("widening an empty search", () => {
     });
     expect(result).toMatchObject({
       jobs: [COMPACT_JOB],
-      widened: { dropped: ["visaRequirements"], searchedWith: { minSalary: 1500000 } },
-      message: expect.stringContaining("relaxing only the visa requirement;"),
+      widened: { dropped: ["platforms"], searchedWith: { minSalary: 1500000 } },
+      message: expect.stringContaining("relaxing only the job sources;"),
     });
+  });
+
+  // Agent chat review 2026-12-03: an internship search came back with senior full-time roles.
+  it.each([
+    [{ jobTypes: ["Intern"] }, "jobType"],
+    [{ jobTypes: ["Fulltime"] }, "jobType"],
+    [{ jobTypes: ["Contract"] }, "jobType"],
+    [{ visaRequirements: ["Will Sponsor"] }, "visaRequirement"],
+  ])("never drops %o, even when nothing else matches", async (filter, param) => {
+    vi.mocked(searchJobs).mockResolvedValue(empty);
+
+    const result = await execTool(tools.searchJobs, { keywords: ["backend"], postedWithinDays: 7, ...filter });
+
+    const calls = vi.mocked(searchJobs).mock.calls.map(([, , params]) => params);
+    expect(calls).toHaveLength(2);
+    for (const params of calls) expect(params).toHaveProperty(param);
+    expect(result).toMatchObject({ jobs: [], message: expect.stringContaining("job types") });
   });
 
   it("widens a fresher's range by a year, and not at all when they named the level", async () => {
@@ -374,7 +393,7 @@ describe("widening an empty search", () => {
     const result = await execTool(leveled.searchJobs, { keywords: ["backend"], maxExperience: 1 });
 
     expect(searchJobs).toHaveBeenCalledOnce();
-    expect(result).toMatchObject({ jobs: [], message: expect.stringMatching(/^No jobs found\. Don't search again/) });
+    expect(result).toMatchObject({ jobs: [], message: expect.stringMatching(/^No jobs found\. Don't retry/) });
   });
 
   it("doesn't widen a search that found only a few when there's a next page", async () => {

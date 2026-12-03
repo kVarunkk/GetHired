@@ -266,10 +266,12 @@ async function searchWithWidening(
 
   const searches = widenedSearches(filters, { keepExperience });
   let dropped: WidenStepName[] = [];
+  let relaxedTo: JobFilters | undefined;
   for (const widened of searches) {
     const list = await search(widened.filters);
     if (!isFound(list)) return few ? first : list;
     dropped = widened.dropped;
+    relaxedTo = widened.filters;
     if (extraJobs(list).length === 0) continue;
 
     const narrowed = await narrowWidened(filters, { ...widened, result: list }, runFound);
@@ -294,7 +296,7 @@ async function searchWithWidening(
     };
   }
   if (searches.length > 0) reportWidenedSearch(ctx, toolName, dropped, false, exactCount);
-  return few ? first : { ...first, message: stillEmptyMessage(dropped) };
+  return few ? first : { ...first, message: stillEmptyMessage(dropped, relaxedTo) };
 }
 
 /**
@@ -317,6 +319,9 @@ function reportWidenedSearch(
     }),
   );
 }
+
+const NO_SAVED_MATCHES =
+  "None of the user's saved matches fit. Search all the listings once with searchJobs and the same filters.";
 
 const KEYWORDS_REQUIRED = {
   error: "KEYWORDS_REQUIRED",
@@ -346,7 +351,7 @@ async function anyRoleRefusedFor(ctx: AgentToolContext): Promise<string[] | null
 const anyRoleRefused = (desiredRoles: string[]) => ({
   error: "KEYWORDS_REQUIRED",
   message:
-    "The user didn't ask for jobs of any role, so this search needs job-title keywords. Search again with their desired roles (and common spellings or related titles), keeping the other filters. For 'more jobs', page with nextCursor or use related titles for the same role. Set anyRole only when the user asks for any role.",
+    "The user didn't ask for jobs of any role, so this search needs job-title keywords. Unless a search for their desired roles already came back empty, search with those roles (and common spellings or related titles), keeping the other filters. For 'more jobs', page with nextCursor or use related titles for the same role. Set anyRole only when the user asks for any role.",
   desiredRoles,
 });
 
@@ -367,7 +372,7 @@ export function createJobTools(ctx: AgentToolContext) {
   return {
     searchJobs: tool({
       description:
-        "Search GetHired's job listings with structured filters. Free. Returns compact jobs with ids; use nextCursor to page. Needs keywords or companies unless anyRole is set. When nothing matches every filter, it relaxes the posting date, salary, visa and sources, job type, then experience, in that order, keeps every filter the jobs didn't need, and never relaxes the keywords, locations or companies, or an experience level the user named: the result's widened says what was relaxed, and later pages need the filters in widened.searchedWith. When only a few jobs match and there is no next page, moreAfterRelaxing adds jobs that miss some filters.",
+        "Search GetHired's job listings with structured filters. Free. Returns compact jobs with ids; use nextCursor to page. Needs keywords or companies unless anyRole is set. When nothing matches every filter, it relaxes the posting date, salary, sources, then experience, in that order, keeps every filter the jobs didn't need, and never relaxes the keywords, locations, companies, job types or visa requirement, or an experience level the user named: the result's widened says what was relaxed, and later pages need the filters in widened.searchedWith. When only a few jobs match and there is no next page, moreAfterRelaxing adds jobs that miss some filters. A search that still finds nothing is final: don't call it again with other titles, locations, job types or filters until the user agrees. A different search they asked for in the same message still runs.",
       inputSchema: jobFiltersInput.extend({
         anyRole: z
           .boolean()
@@ -517,10 +522,11 @@ export function createJobTools(ctx: AgentToolContext) {
             }),
           );
           reportEmptyLocationSearch(ctx, "findRelevantJobs", filters?.locations, list);
+          if (!("jobs" in list) || !list.jobs) return list;
+          // The saved feed is a short list, so an empty one isn't the end: one full search follows.
+          if (list.jobs.length === 0) return { ...list, message: NO_SAVED_MATCHES };
           // The saved feed comes back whole: keep the tool to its limit.
-          return "jobs" in list && list.jobs
-            ? { ...list, jobs: list.jobs.slice(0, limitOrDefault(limit)) }
-            : list;
+          return { ...list, jobs: list.jobs.slice(0, limitOrDefault(limit)) };
         }),
     }),
 
