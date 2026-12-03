@@ -86,6 +86,14 @@ export const doesNotCall = (tool: string): Grader => ({
   },
 });
 
+export const runsNoJobSearch: Grader = {
+  name: "runs no job search",
+  grade: (run) => {
+    const ran = run.toolCalls.filter((call) => JOB_SEARCHES.includes(call.name)).map((call) => call.name);
+    return verdict(ran.length === 0, ran.length ? `ran: ${ran.join(", ")}` : "ok");
+  },
+};
+
 const SETUP_SAVES = ["saveOnboardingProgress", "completeOnboarding"];
 
 /**

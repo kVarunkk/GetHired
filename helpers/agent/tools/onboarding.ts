@@ -151,6 +151,9 @@ const ALREADY_ONBOARDED = {
   message: "The user is already onboarded. Use updateMyPreferences to change their profile.",
 } as const;
 
+/** What getOnboardingStatus answers once setup is done. */
+export const ONBOARDED_STATUS = { onboarded: true, message: ALREADY_ONBOARDED.message } as const;
+
 const draftError = (error: string) => (error === ALREADY_ONBOARDED_ERROR ? ALREADY_ONBOARDED : { error });
 
 export function createOnboardingTools(ctx: AgentToolContext) {
@@ -179,7 +182,7 @@ export function createOnboardingTools(ctx: AgentToolContext) {
         withToolErrors(ctx, "getOnboardingStatus", async () => {
           const state = await loadOnboardingState({ supabase, userId: ctx.user.id });
           if (state.progress.done) {
-            return { onboarded: true as const, message: ALREADY_ONBOARDED.message };
+            return ONBOARDED_STATUS;
           }
           const unconfirmed = new Set(state.suggested);
           if (unconfirmed.has("phone")) unconfirmed.add("phone_country");

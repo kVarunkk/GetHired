@@ -4,6 +4,7 @@ import { fullTimeSearchWithoutFullTime } from "./fulltime-search";
 import { internSearchWithoutInternships } from "./intern-search";
 import { newestJobsInMyField } from "./newest-jobs";
 import { onboardingGivenValues, onboardingMissingSkills } from "./onboarding-values";
+import { profileStatus } from "./profile-status";
 import { reviewWithoutResume } from "./resume-upload";
 import { twoSearches } from "./two-searches";
 
@@ -16,4 +17,5 @@ export const CASES: EvalCase[] = [
   twoSearches,
   onboardingGivenValues,
   onboardingMissingSkills,
+  profileStatus,
 ];

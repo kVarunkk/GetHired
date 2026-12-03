@@ -3,6 +3,7 @@ import { emptyLocationSearch } from "./cases/empty-location-search";
 import { fullTimeSearchWithoutFullTime } from "./cases/fulltime-search";
 import { internSearchWithoutInternships } from "./cases/intern-search";
 import { onboardingGivenValues, onboardingMissingSkills } from "./cases/onboarding-values";
+import { profileStatus } from "./cases/profile-status";
 import { reviewWithoutResume } from "./cases/resume-upload";
 import { twoSearches } from "./cases/two-searches";
 import { gradeRun } from "./graders";
@@ -31,6 +32,21 @@ const search = (input: object, jobs: { id: string }[] = []): ToolRecord => ({
   name: "searchJobs",
   input,
   output: { jobs },
+});
+
+describe("profile-status", () => {
+  it("passes giving the status without searching", () => {
+    const status = { name: "getOnboardingStatus", input: {} };
+    expect(failed(profileStatus, run("Your profile is complete.", [status]))).toEqual([]);
+  });
+
+  it("fails searching instead of giving the status", () => {
+    const search = { name: "searchJobs", input: { keywords: ["frontend"] }, output: { jobs: [] } };
+    expect(failed(profileStatus, run("I found no jobs.", [search]))).toEqual([
+      "says the profile is complete",
+      "runs no job search",
+    ]);
+  });
 });
 
 describe("onboarding values", () => {
