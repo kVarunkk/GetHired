@@ -158,6 +158,10 @@ const fitSummary = ({ id, name, score, matched, missing }: ResumeFit, withEviden
   missing: missing.slice(0, PICK_DETAIL_ITEMS),
 });
 
+/** pickResumeForJob's answer when there's nothing to compare: it hasn't judged the resume either. */
+export const onlyOneResume = (surface: AgentToolContext["surface"]) =>
+  `The user has only one ready resume, so there was nothing to compare, and it wasn't checked against the job. Read it with ${surface === "mcp" ? "get_resume_content" : "getResumeContent"} before saying what it covers or misses.`;
+
 export function createResumeTools(ctx: AgentToolContext) {
   const { supabase } = ctx;
 
@@ -278,7 +282,7 @@ export function createResumeTools(ctx: AgentToolContext) {
 
     pickResumeForJob: tool({
       description:
-        `Compare the user's resumes against a job (jobId) or a pasted job description and pick the one that fits best, with the job requirements each covers and misses. Pass resumeIds to compare specific resumes; otherwise all ready resumes are compared. With more than ${RESUME_PICK_MAX_RESUMES}, the closest ${RESUME_PICK_MAX_RESUMES} are shortlisted first and only those are compared in detail. Costs 1 AI credit when two or more resumes are compared; free with one.`,
+        `Compare the user's resumes against a job (jobId) or a pasted job description and pick the one that fits best, with the job requirements each covers and misses. Pass resumeIds to compare specific resumes; otherwise all ready resumes are compared. With more than ${RESUME_PICK_MAX_RESUMES}, the closest ${RESUME_PICK_MAX_RESUMES} are shortlisted first and only those are compared in detail. Costs 1 AI credit when two or more resumes are compared. With only one, nothing is compared or checked (free): read the resume before saying what it covers.`,
       inputSchema: z
         .object({
           jobId: uuidInput("job").optional(),
@@ -321,7 +325,7 @@ export function createResumeTools(ctx: AgentToolContext) {
             return {
               best: { id: resumes[0].id, name: resumes[0].name },
               others: [],
-              message: "The user has only one ready resume, so there was nothing to compare.",
+              message: onlyOneResume(ctx.surface),
             };
           }
 

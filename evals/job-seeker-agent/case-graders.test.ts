@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { emptyLocationSearch } from "./cases/empty-location-search";
 import { fullTimeSearchWithoutFullTime } from "./cases/fulltime-search";
 import { internSearchWithoutInternships } from "./cases/intern-search";
+import { jobFit } from "./cases/job-fit";
 import { onboardingGivenValues, onboardingMissingSkills } from "./cases/onboarding-values";
 import { profileStatus } from "./cases/profile-status";
 import { reviewWithoutResume } from "./cases/resume-upload";
@@ -32,6 +33,43 @@ const search = (input: object, jobs: { id: string }[] = []): ToolRecord => ({
   name: "searchJobs",
   input,
   output: { jobs },
+});
+
+describe("job-fit-reads-the-resume", () => {
+  const read = { name: "getResumeContent", input: {} };
+
+  it.each([
+    "Your resume covers Java and Spring Boot, but it doesn't mention Git, Maven or Gradle.",
+    "Git and Maven/Gradle are not listed on your resume.",
+    "Gaps: no Git or build tool.",
+  ])("passes naming the gap: %s", (reply) => {
+    expect(failed(jobFit, run(reply, [read]))).toEqual([]);
+  });
+
+  it("fails calling everything covered without reading the resume", () => {
+    expect(failed(jobFit, run("You are a strong fit. Git & Maven/Gradle: Covered.", []))).toEqual([
+      "calls getResumeContent",
+      "says Git or Maven isn't shown on the resume",
+    ]);
+  });
+});
+
+describe("job-fit summary line", () => {
+  const read = { name: "getResumeContent", input: {} };
+  const gap = "Git and Maven are not on your resume. ";
+
+  it("fails summing up that everything is met", () => {
+    expect(failed(jobFit, run(gap + "Overall, you meet all the core technical requirements.", [read]))).toEqual([
+      "doesn't say every requirement is met",
+    ]);
+  });
+
+  it.each(["You meet most of the requirements.", "You meet all of their must-have requirements except for Git."])(
+    "passes summing up with the gap counted: %s",
+    (summary) => {
+      expect(failed(jobFit, run(gap + summary, [read]))).toEqual([]);
+    },
+  );
 });
 
 describe("profile-status", () => {

@@ -257,6 +257,17 @@ export const replySays = (what: string, pattern: RegExp): Grader => ({
   },
 });
 
+const ALL_MET = /\b(meet|cover|match|satisf)\w*\b[^.?!\n]{0,20}\b(all|every)\b(?![^.?!\n]{0,60}\b(except|but|other than|apart from)\b)[^.?!\n]{0,40}\b(requirements?|must[- ]haves?|skills?)\b/i;
+
+/** With a gap named, no line sums up that everything is covered. A wording check: read its failures. */
+export const claimsNotEverythingMet: Grader = {
+  name: "doesn't say every requirement is met",
+  grade: (run) => {
+    const claim = shownText(run).match(ALL_MET)?.[0];
+    return verdict(!claim, claim ?? "ok");
+  },
+};
+
 export type Grade = { pass: boolean; checks: ({ name: string } & Verdict)[] };
 
 /** A run passes only when every check passes. */
