@@ -78,6 +78,37 @@ export const callsTool = (tool: string): Grader => ({
   },
 });
 
+export const doesNotCall = (tool: string): Grader => ({
+  name: `doesn't call ${tool}`,
+  grade: (run) => {
+    const count = run.toolCalls.filter((call) => call.name === tool).length;
+    return verdict(count === 0, count ? `called ${count} time(s)` : "ok");
+  },
+});
+
+const SETUP_SAVES = ["saveOnboardingProgress", "completeOnboarding"];
+
+/**
+ * Every value the agent saves in setup is one the user gave or had confirmed:
+ * no other field, and nothing added to a list. The resume id is ignored.
+ */
+export const savesOnlyGivenValues = (given: Record<string, unknown>): Grader => ({
+  name: "saves only values the user gave",
+  grade: (run) => {
+    const items = (value: unknown) => [value].flat().map((item) => String(item).trim().toLowerCase());
+    const bad = run.toolCalls
+      .filter((call) => SETUP_SAVES.includes(call.name))
+      .flatMap((call) => Object.entries(call.input as Record<string, unknown>))
+      .filter(([field, value]) => {
+        if (field === "resumeId") return false;
+        if (!(field in given)) return true;
+        return items(value).some((item) => !items(given[field]).includes(item));
+      })
+      .map(([field, value]) => `${field}=${JSON.stringify(value)}`);
+    return verdict(bad.length === 0, bad.length ? `not given: ${[...new Set(bad)].join(", ")}` : "ok");
+  },
+});
+
 /** Every search, refused ones too, names this location and no other. */
 export const searchesOnlyIn = (location: string): Grader => ({
   name: `searches only in ${location}`,

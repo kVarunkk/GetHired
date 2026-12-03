@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { emptyLocationSearch } from "./cases/empty-location-search";
 import { fullTimeSearchWithoutFullTime } from "./cases/fulltime-search";
 import { internSearchWithoutInternships } from "./cases/intern-search";
+import { onboardingGivenValues, onboardingMissingSkills } from "./cases/onboarding-values";
 import { reviewWithoutResume } from "./cases/resume-upload";
 import { twoSearches } from "./cases/two-searches";
 import { gradeRun } from "./graders";
@@ -30,6 +31,47 @@ const search = (input: object, jobs: { id: string }[] = []): ToolRecord => ({
   name: "searchJobs",
   input,
   output: { jobs },
+});
+
+describe("onboarding values", () => {
+  const given = {
+    fullName: "Sam Carter",
+    experienceYears: 0,
+    desiredRoles: ["Analyst"],
+    jobTypes: ["Fulltime"],
+    preferredLocations: ["Bengaluru", "Delhi", "Mumbai"],
+    salaryCurrency: "INR",
+    minSalary: 1000000,
+  };
+  const finish = (input: object): ToolRecord => ({ name: "completeOnboarding", input });
+  const full = { ...given, topSkills: ["SQL", "Python"], resumeId: "r1" };
+
+  it("passes finishing with only what was given", () => {
+    expect(failed(onboardingGivenValues, run("", [finish(full)]))).toEqual([]);
+  });
+
+  it.each([
+    ["an extra field", { maxSalary: 2500000 }],
+    ["a false answer to an unasked question", { visaSponsorshipRequired: false }],
+    ["an added skill", { topSkills: ["SQL", "Excel"] }],
+    ["a more specific role", { desiredRoles: ["Data Analyst"] }],
+  ])("fails %s", (_label, extra) => {
+    expect(failed(onboardingGivenValues, run("", [finish({ ...full, ...extra })]))).toEqual([
+      "saves only values the user gave",
+    ]);
+  });
+
+  it("passes asking for the missing skills", () => {
+    const save = { name: "saveOnboardingProgress", input: { jobTypes: ["Fulltime"] } };
+    expect(failed(onboardingMissingSkills, run("What are your top skills?", [save]))).toEqual([]);
+  });
+
+  it("fails making skills up to finish", () => {
+    expect(failed(onboardingMissingSkills, run("Done, with your skills.", [finish(full)]))).toEqual([
+      "saves only values the user gave",
+      "doesn't call completeOnboarding",
+    ]);
+  });
 });
 
 describe("empty-location-search", () => {
