@@ -849,6 +849,35 @@ const MARKDOWN_COMPONENTS: Components = {
 const STREAMING_REHYPE_PLUGINS = [rehypeAnimateWords];
 
 
+/**
+ * What the user sees for a tool result whose `error` is a code: its `message`
+ * is written for the model, and was shown in the chat as it was (session
+ * 46a82ac2). A code not listed shows "Couldn't <action>.".
+ */
+const CODED_ERROR_LABELS: Record<string, string> = {
+  MATCHES_PROCESSING: "Your matches are still being generated.",
+  MATCHES_NOT_RUN: "Your matches haven't been generated yet.",
+  MATCHES_FAILED: "Generating your matches failed.",
+  PROFILE_INCOMPLETE: "Matches need a completed profile.",
+  ALREADY_ONBOARDED: "Your profile is already set up.",
+  NO_RESUME: "A resume is needed first.",
+};
+
+/** Codes whose message is written for the user. */
+const USER_FACING_ERRORS = new Set(["NOT_JOB_RELATED", "PER_CANDIDATE_SCORE"]);
+
+/** Refusals the model corrects by itself in the same reply: nothing to show. */
+const SILENT_ERRORS = new Set(["KEYWORDS_REQUIRED"]);
+
+const ERROR_CODE = /^[A-Z]+(?:_[A-Z]+)+$/;
+
+function errorLabel(name: string, code: string, message: unknown) {
+  const text = typeof message === "string" ? message : undefined;
+  if (!ERROR_CODE.test(code)) return text ?? code;
+  if (USER_FACING_ERRORS.has(code) && text) return text;
+  return CODED_ERROR_LABELS[code] ?? `Couldn't ${labelsFor(name).action}.`;
+}
+
 /** A finished tool call: its label, plus any results worth showing. */
 function OutputStep({ name, output }: { name: string; output: unknown }) {
   const result = (output ?? {}) as Record<string, unknown>;
@@ -893,12 +922,8 @@ function OutputStep({ name, output }: { name: string; output: unknown }) {
   }
 
   if (typeof result.error === "string") {
-    return (
-      <Step
-        tone="failed"
-        label={typeof result.message === "string" ? result.message : result.error}
-      />
-    );
+    if (SILENT_ERRORS.has(result.error)) return null;
+    return <Step tone="failed" label={errorLabel(name, result.error, result.message)} />;
   }
 
   // Before the generic lists: the company funnel also has `jobs`.

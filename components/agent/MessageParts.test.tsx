@@ -533,6 +533,39 @@ describe("MessageParts", () => {
     expect(screen.getByText("Couldn't save the job.")).toBeInTheDocument();
   });
 
+  // Session 46a82ac2: instructions written for the model were printed in the chat.
+  it("never shows a coded error's instructions to the model", () => {
+    const failed = (id: string, error: string) => ({
+      type: "tool-findRelevantJobs" as const,
+      toolCallId: id,
+      state: "output-available" as const,
+      input: {},
+      output: { error, message: `Tell the model about ${error}.` },
+    });
+    renderParts(assistant([failed("c1", "KEYWORDS_REQUIRED"), failed("c2", "MATCHES_NOT_RUN"), failed("c3", "SOME_NEW_CODE")]));
+
+    expect(screen.queryByText(/Tell the model/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/KEYWORDS_REQUIRED|SOME_NEW_CODE/)).not.toBeInTheDocument();
+    expect(screen.getByText("Your matches haven't been generated yet.")).toBeInTheDocument();
+    expect(screen.getAllByText(/^Couldn't /)).toHaveLength(1);
+  });
+
+  it("keeps a message written for the user", () => {
+    renderParts(
+      assistant([
+        {
+          type: "tool-searchCandidates",
+          toolCallId: "c1",
+          state: "output-available",
+          input: {},
+          output: { error: "NOT_JOB_RELATED", message: "Candidates can't be searched by age." },
+        },
+      ]),
+    );
+
+    expect(screen.getByText("Candidates can't be searched by age.")).toBeInTheDocument();
+  });
+
   it("shows completed and declined actions", () => {
     renderParts(
       assistant([
