@@ -39,7 +39,8 @@ import {
   type WidenStepName,
 } from "./widen-search";
 import { experienceFloor, experienceGap, needsProfileYears, resolveExperience } from "./experience-range";
-import { asksForAnyRole, namesExperienceLevel } from "./request-intent";
+import { asksForAnyRole, namesExperienceLevel, namesJobType, namesSalary } from "./request-intent";
+import { toIsoCurrency } from "@/helpers/currency/currencies";
 
 const PLATFORMS = platformsArray.map((platform) => platform.value) as [
   string,
@@ -217,6 +218,63 @@ async function withUserExperience(ctx: AgentToolContext, filters: JobFilters): P
 }
 
 /**
+ * The profile's job types and minimum salary, for the filters a chat search
+ * leaves out while the user never brought them up. The model left them out for
+ * a full-time user and listed an internship (session 77ce8940), and asked for
+ * more, dropped the minimum salary without saying so (46a82ac2). Filled in,
+ * the widening relaxes the salary when nothing meets it, and says so.
+ *
+ * No salary for internships, nor on a later page: its search may have relaxed it.
+ */
+async function profileFilters(ctx: AgentToolContext, filters: JobFilters, laterPage: boolean) {
+  const none: Pick<JobFilters, "jobTypes" | "minSalary" | "salaryCurrency"> = {};
+  if (ctx.requestText === undefined) return { jobTypes: none.jobTypes, salary: undefined };
+  const said = ctx.userText ?? ctx.requestText;
+  const wantsTypes = !filters.jobTypes?.length && !namesJobType(said);
+  const wantsSalary =
+    !laterPage && filters.minSalary === undefined && !filters.jobTypes?.includes("Intern") && !namesSalary(said);
+  if (!wantsTypes && !wantsSalary) return { jobTypes: none.jobTypes, salary: undefined };
+
+  const { data } = await ctx.supabase
+    .from("user_info")
+    .select("job_type, min_salary, salary_currency")
+    .eq("user_id", ctx.user.id)
+    .maybeSingle();
+  const parsed = jobFiltersInput.shape.jobTypes.safeParse(data?.job_type);
+  const jobTypes = wantsTypes && parsed.success && parsed.data?.length ? parsed.data : undefined;
+  const currency = toIsoCurrency(data?.salary_currency);
+  const internships = (jobTypes ?? filters.jobTypes)?.includes("Intern");
+  const salary =
+    wantsSalary && !internships && data?.min_salary && data.min_salary > 0 && currency
+      ? { minSalary: Math.round(data.min_salary), salaryCurrency: currency }
+      : undefined;
+  return { jobTypes, salary };
+}
+
+const SEND_SALARY =
+  "For the next page, send minSalary and salaryCurrency from salaryFromProfile along with nextCursor.";
+
+/** `searchWidening` over the profile's filters where they apply, saying so in the result. */
+async function searchWithWidening(
+  ctx: AgentToolContext,
+  toolName: string,
+  input: JobFilters,
+  extra: Partial<SearchJobsParams>,
+) {
+  const { jobTypes, salary } = await profileFilters(ctx, input, Boolean(extra.cursor));
+  const list = await searchWidening(ctx, toolName, { ...input, ...(jobTypes ? { jobTypes } : {}), ...salary }, extra);
+  if (!("jobs" in list)) return list;
+  // A widened or topped-up result already names the filters its later pages need.
+  const plainPage = salary && list.nextCursor && !("widened" in list) && !("moreAfterRelaxing" in list);
+  return {
+    ...list,
+    ...(jobTypes ? { jobTypesFromProfile: jobTypes } : {}),
+    ...(salary ? { salaryFromProfile: salary } : {}),
+    ...(plainPage ? { message: SEND_SALARY } : {}),
+  };
+}
+
+/**
  * Logs a location-filtered search that found nothing (REQ-024), after the
  * response. Repeated misses for one name point to a missing location alias.
  */
@@ -251,7 +309,7 @@ const isFound = (list: JobList): list is FoundList => "jobs" in list && Array.is
  * still empty, what the model should do instead of searching again without
  * keywords.
  */
-async function searchWithWidening(
+async function searchWidening(
   ctx: AgentToolContext,
   toolName: string,
   input: JobFilters,

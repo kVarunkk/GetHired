@@ -52,6 +52,28 @@ export function namesExperienceLevel(text: string): boolean {
   return LEVEL_PATTERN.test(text);
 }
 
+const JOB_TYPE_PATTERN =
+  /\b(?:intern|interns|internships?|contracts?|contractual|contractors?|freelance|freelancing|part[- ]?time|temporary)\b|\b(?:any|all|every)\s+(?:job\s*)?types?\b/i;
+
+/**
+ * Whether the user's words bring up a job type. If they never do, a search
+ * that names none keeps to the profile's job types.
+ */
+export function namesJobType(text: string): boolean {
+  return JOB_TYPE_PATTERN.test(text);
+}
+
+const SALARY_PATTERN =
+  /\b(?:salary|salaries|pay|pays|paying|paid|unpaid|compensation|comp|ctc|stipend|package|lpa|lakhs?|per (?:year|annum|month|hour))\b|[$₹€£]|\b\d+(?:\.\d+)?\s*k\b/i;
+
+/**
+ * Whether the user's words bring up pay. If they never do, a search without a
+ * minimum salary keeps to the profile's.
+ */
+export function namesSalary(text: string): boolean {
+  return SALARY_PATTERN.test(text);
+}
+
 /** Everything the user typed in the chat, oldest first: where a pasted job description comes from. */
 export function chatUserText(history: readonly UIMessage[]): string {
   return history

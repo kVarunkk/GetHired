@@ -5,6 +5,8 @@ import { internSearchWithoutInternships } from "./intern-search";
 import { aboveExperience } from "./above-experience";
 import { jobFit } from "./job-fit";
 import { farFromProfile } from "./far-from-profile";
+import { followUpKeepsSalary, moreKeepsSalary } from "./profile-salary";
+import { profileJobType } from "./profile-job-type";
 import { fewMatches, showMore, showMoreAfterAll } from "./few-matches";
 import { matchesNotRun, matchesNotRunThenSearch } from "./matches-not-run";
 import { newestJobsInMyField } from "./newest-jobs";
@@ -31,4 +33,7 @@ export const CASES: EvalCase[] = [
   fewMatches,
   showMore,
   showMoreAfterAll,
+  profileJobType,
+  moreKeepsSalary,
+  followUpKeepsSalary,
 ];

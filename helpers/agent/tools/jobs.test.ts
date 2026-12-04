@@ -185,6 +185,8 @@ describe("searchJobs tool", () => {
 // Trace 95571a1f and test session edf8278a turns 2 and 6: "show more remote
 // jobs" answered with every job of every kind.
 describe("anyRole in the chat", () => {
+  const readsOfDesiredRoles = () =>
+    supabase.callsFor("user_info").filter((call) => call.chain.some((m) => m.args[0] === "desired_roles"));
   const chatTools = (requestText: string) => createJobTools(toolContext(supabase.client, { requestText }));
 
   it("refuses anyRole when the user didn't ask for any role and has desired roles", async () => {
@@ -201,14 +203,14 @@ describe("anyRole in the chat", () => {
     expect(searchJobs).not.toHaveBeenCalled();
   });
 
-  it("allows it when the user asked for any role, without reading the profile", async () => {
+  it("allows it when the user asked for any role, without reading the desired roles", async () => {
     await execTool(chatTools("show me any remote job, the role doesn't matter").searchJobs, {
       anyRole: true,
       locations: ["Remote"],
     });
 
     expect(searchJobs).toHaveBeenCalledOnce();
-    expect(supabase.callsFor("user_info")).toHaveLength(0);
+    expect(readsOfDesiredRoles()).toHaveLength(0);
   });
 
   it("allows it when the profile has no desired roles", async () => {
@@ -223,7 +225,7 @@ describe("anyRole in the chat", () => {
     await execTool(chatTools("show more remote jobs").searchJobs, { anyRole: true, keywords: ["ai engineer"] });
 
     expect(searchJobs).toHaveBeenCalledOnce();
-    expect(supabase.callsFor("user_info")).toHaveLength(0);
+    expect(readsOfDesiredRoles()).toHaveLength(0);
   });
 });
 
@@ -856,5 +858,128 @@ describe("empty location searches (REQ-024)", () => {
     await flushAfter();
 
     expect(eventCaptureServer).not.toHaveBeenCalled();
+  });
+});
+
+// Session 77ce8940: a full-time profile, no job type on the search, an internship listed.
+describe("the profile's job types", () => {
+  const chat = (requestText: string, userText?: string) =>
+    createJobTools(toolContext(supabase.client, { requestText, userText })).searchJobs;
+  const profile = (job_type: string[] | null) => supabase.queue("user_info", { data: { job_type }, error: null });
+
+  it("fills them into a chat search that names none, and says so", async () => {
+    profile(["Fulltime"]);
+
+    const result = await execTool(chat("show ai engineering jobs"), { keywords: ["ai engineer"] });
+
+    expect(vi.mocked(searchJobs).mock.calls[0][2]).toMatchObject({ jobType: "Fulltime" });
+    expect(result).toMatchObject({ jobTypesFromProfile: ["Fulltime"] });
+  });
+
+  it("keeps the job types the search names, without reading the profile", async () => {
+    const result = await execTool(chat("show ai jobs"), { keywords: ["ai"], jobTypes: ["Contract"] });
+
+    expect(vi.mocked(searchJobs).mock.calls[0][2]).toMatchObject({ jobType: "Contract" });
+    expect(result).not.toHaveProperty("jobTypesFromProfile");
+  });
+
+  it.each([
+    ["any internships going?"],
+    ["freelance react work"],
+    ["part-time roles too"],
+    ["jobs of any job type"],
+  ])("leaves the search as it is after the user brought up a job type: %s", async (said) => {
+    const result = await execTool(chat("show more", `${said}
+show more`), { keywords: ["ai"] });
+
+    expect(vi.mocked(searchJobs).mock.calls[0][2]).not.toHaveProperty("jobType");
+    expect(result).not.toHaveProperty("jobTypesFromProfile");
+  });
+
+  it("doesn't mistake an international role for an internship", async () => {
+    profile(["Fulltime"]);
+
+    await execTool(chat("international sales jobs"), { keywords: ["sales"] });
+
+    expect(vi.mocked(searchJobs).mock.calls[0][2]).toMatchObject({ jobType: "Fulltime" });
+  });
+
+  it("adds no filter for a profile without job types", async () => {
+    profile([]);
+
+    await execTool(chat("show ai jobs"), { keywords: ["ai"] });
+
+    expect(vi.mocked(searchJobs).mock.calls[0][2]).not.toHaveProperty("jobType");
+  });
+
+  it("adds none outside the chat", async () => {
+    await execTool(tools.searchJobs, { keywords: ["ai"] });
+
+    expect(supabase.callsFor("user_info")).toHaveLength(0);
+  });
+});
+
+// Sessions 77ce8940 and 46a82ac2: asked for more, the minimum salary was dropped unsaid.
+describe("the profile's minimum salary", () => {
+  const chat = (requestText: string) => createJobTools(toolContext(supabase.client, { requestText })).searchJobs;
+  const profile = (row: Record<string, unknown> = {}) =>
+    supabase.queue("user_info", { data: { min_salary: 50000, salary_currency: "USD", ...row }, error: null });
+  const params = (call = 0) => vi.mocked(searchJobs).mock.calls[call][2];
+
+  it("fills it into a chat search that has none, and says how to page", async () => {
+    profile();
+
+    const result = await execTool(chat("show more ai jobs"), { keywords: ["ai"] });
+
+    expect(params()).toMatchObject({ minSalary: "50000", salaryCurrency: "USD" });
+    expect(result).toMatchObject({
+      salaryFromProfile: { minSalary: 50000, salaryCurrency: "USD" },
+      message: expect.stringContaining("salaryFromProfile"),
+    });
+  });
+
+  it("relaxes it when nothing meets it, and says so", async () => {
+    profile();
+    vi.mocked(searchJobs).mockImplementation((async (_client: unknown, _user: unknown, p: { minSalary?: string }) => {
+      const data = p.minSalary ? [] : [JOB];
+      return { ok: true, data, totalCount: data.length, nextCursor: null };
+    }) as never);
+
+    const result = await execTool(chat("show more ai jobs"), { keywords: ["ai"] });
+
+    expect(result).toMatchObject({ widened: { dropped: ["minSalary"] } });
+  });
+
+  it("keeps the salary the search names", async () => {
+    profile();
+
+    const result = await execTool(chat("show ai jobs"), { keywords: ["ai"], minSalary: 90000, salaryCurrency: "USD" });
+
+    expect(params()).toMatchObject({ minSalary: "90000" });
+    expect(result).not.toHaveProperty("salaryFromProfile");
+  });
+
+  it.each(["any salary is fine", "jobs above 20 LPA", "paid roles", "over $80k"])(
+    "adds none once the user brought up pay: %s",
+    async (said) => {
+      profile();
+
+      await execTool(chat(said), { keywords: ["ai"] });
+
+      expect(params()).not.toHaveProperty("minSalary");
+    },
+  );
+
+  it.each([
+    ["an internship search", { jobTypes: ["Intern"] }, {}],
+    ["an internship profile", {}, { job_type: ["Intern"] }],
+    ["a later page", { cursor: "next" }, {}],
+    ["a currency it can't read", {}, { salary_currency: "doubloons" }],
+  ])("adds none for %s", async (_name, input, row) => {
+    profile(row);
+
+    await execTool(chat("show me ai jobs"), { keywords: ["ai"], ...input });
+
+    expect(params()).not.toHaveProperty("minSalary");
   });
 });
