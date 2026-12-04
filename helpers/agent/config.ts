@@ -21,9 +21,13 @@ export const AGENT_MAX_STEPS = 8;
 /** Credit-spending tool calls allowed per user turn; more are denied (SEC-013). */
 export const AGENT_MAX_CREDIT_CALLS_PER_TURN = 2;
 
-/** Gemini safety settings for the chat model (REQ-030). */
+/**
+ * Gemini safety settings for the chat model (REQ-030). Harassment blocks only
+ * high: at medium it stopped plain verdicts such as "No, you are not a good fit
+ * for this role".
+ */
 export const AGENT_SAFETY_SETTINGS = [
-  { category: "HARM_CATEGORY_HARASSMENT", threshold: "BLOCK_MEDIUM_AND_ABOVE" },
+  { category: "HARM_CATEGORY_HARASSMENT", threshold: "BLOCK_ONLY_HIGH" },
   { category: "HARM_CATEGORY_HATE_SPEECH", threshold: "BLOCK_MEDIUM_AND_ABOVE" },
   { category: "HARM_CATEGORY_SEXUALLY_EXPLICIT", threshold: "BLOCK_MEDIUM_AND_ABOVE" },
   { category: "HARM_CATEGORY_DANGEROUS_CONTENT", threshold: "BLOCK_MEDIUM_AND_ABOVE" },
@@ -37,7 +41,7 @@ export const AGENT_CONTENT_FILTER_MESSAGE =
  * request itself was fine, so "I can't help with that" would mislead.
  */
 export const AGENT_CUT_OFF_MESSAGE =
-  "\n\nSorry, my reply got cut off. Send your last message again and I'll carry on.";
+  "\n\nSorry, my reply got cut off. Send your last message again, or word it differently if it happens twice.";
 
 /** Most recent messages sent to the model verbatim (REQ-007). */
 export const AGENT_CONTEXT_WINDOW = 20;
