@@ -123,3 +123,37 @@ export const frontendJobs: FixtureJob[] = [
   job(8, "Full Stack Developer", "Mosaic Loop", "Remote", "2026-11-29", 8),
   job(9, "Frontend Developer", "Cobalt Ferry", "Remote", "2026-11-30", 9),
 ];
+
+const aiRole = (
+  n: number,
+  name: string,
+  min: number,
+  max: number | null,
+  overrides: Partial<FixtureJob> = {},
+): FixtureJob =>
+  fixtureJob(n, name, "Remote", {
+    experience: max === null ? `${min}+ years` : `${min}-${max} years`,
+    experience_min: min,
+    experience_max: max,
+    ...overrides,
+  });
+
+/** Within reach of a 1-year user: asks for 2 years. */
+export const aiJobsInReach = [aiRole(301, "SDE I, AI Engineer", 2, 4), aiRole(302, "AI Engineer", 2, 4)];
+
+/** Just out of reach: found only once experience is widened to 3 years. */
+export const aiJobsNearReach = [
+  aiRole(303, "AI Engineer, Platform", 3, null),
+  aiRole(304, "Applied AI Engineer", 3, 6),
+  aiRole(305, "AI Engineer, Search", 3, null),
+];
+
+/** What a search without the experience or job type filter also finds. */
+export const aiJobsOutOfReach = [
+  aiRole(306, "Senior AI Engineer", 5, null),
+  aiRole(307, "Staff AI Engineer", 8, null),
+  aiRole(308, "Senior Machine Learning Engineer", 6, 8),
+  aiRole(309, "AI Engineering Intern", 0, null, { job_type: "Intern" }),
+];
+
+export const aiEngineerJobs: FixtureJob[] = [...aiJobsInReach, ...aiJobsNearReach, ...aiJobsOutOfReach];

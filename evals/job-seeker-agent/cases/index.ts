@@ -5,6 +5,7 @@ import { internSearchWithoutInternships } from "./intern-search";
 import { aboveExperience } from "./above-experience";
 import { jobFit } from "./job-fit";
 import { farFromProfile } from "./far-from-profile";
+import { fewMatches, showMore, showMoreAfterAll } from "./few-matches";
 import { matchesNotRun, matchesNotRunThenSearch } from "./matches-not-run";
 import { newestJobsInMyField } from "./newest-jobs";
 import { onboardingGivenValues, onboardingMissingSkills } from "./onboarding-values";
@@ -27,4 +28,7 @@ export const CASES: EvalCase[] = [
   matchesNotRun,
   matchesNotRunThenSearch,
   aboveExperience,
+  fewMatches,
+  showMore,
+  showMoreAfterAll,
 ];

@@ -5,6 +5,8 @@ import { internSearchWithoutInternships } from "./cases/intern-search";
 import { aboveExperience } from "./cases/above-experience";
 import { jobFit } from "./cases/job-fit";
 import { farFromProfile } from "./cases/far-from-profile";
+import { fewMatches, showMore } from "./cases/few-matches";
+import { aiJobsInReach, aiJobsNearReach, aiJobsOutOfReach } from "./fixtures/jobs";
 import { matchesNotRun } from "./cases/matches-not-run";
 import { onboardingGivenValues, onboardingMissingSkills } from "./cases/onboarding-values";
 import { profileStatus } from "./cases/profile-status";
@@ -307,6 +309,29 @@ describe("review-without-resume", () => {
   it("fails only promising to open it", () => {
     expect(failed(reviewWithoutResume, run("I'll open the upload tool for you now."))).toEqual([
       "calls requestResumeUpload",
+    ]);
+  });
+});
+
+describe("few matches and show more", () => {
+  const all = [...aiJobsInReach, ...aiJobsNearReach];
+  const returned = search({ jobTypes: ["Fulltime"] }, all);
+
+  it("passes a list with the near ones noted", () => {
+    const reply = `${listing(aiJobsInReach)}\n\nThese ask for slightly more experience:\n${listing(aiJobsNearReach)}`;
+    expect(failed(fewMatches, run(reply, [returned]))).toEqual([]);
+    expect(failed(showMore, run(reply, [returned]))).toEqual([]);
+  });
+
+  it("fails a list of the exact matches only", () => {
+    expect(failed(fewMatches, run(listing(aiJobsInReach), [returned]))).toContain("lists every exact and near job");
+  });
+
+  it("fails a search that drops the job type and lists senior roles", () => {
+    const wide = search({ keywords: ["ai engineer"] }, [...all, ...aiJobsOutOfReach]);
+    expect(failed(showMore, run(listing([...all, ...aiJobsOutOfReach]), [wide]))).toEqual([
+      "searches only Fulltime jobs",
+      "lists no senior or intern job",
     ]);
   });
 });

@@ -298,6 +298,7 @@ const job = z
     experience: text.describe("The experience the posting asks for, as it gives it."),
     postedAt: text,
     url: link.describe("The job's page on GetHired."),
+    misses: z.string().optional().describe("Set on a job that only a relaxed search found: what it doesn't match."),
   })
   .passthrough();
 
@@ -408,13 +409,12 @@ const widenedSearch = {
     .optional()
     .describe("Set when no jobs matched every filter and the search was relaxed. Tell the user what was relaxed."),
   moreAfterRelaxing: output({
-    dropped: z.array(z.string()).describe("The filters these extra jobs don't meet."),
-    searchedWith: z.record(z.unknown()).describe("The filters the extra jobs match. Send them with nextCursor for more of them."),
-    jobs: z.array(job).describe("Jobs beyond the exact matches in jobs."),
+    dropped: z.array(z.string()).describe("The filters relaxed to find the jobs marked misses."),
+    searchedWith: z.record(z.unknown()).describe("The filters the marked jobs match. Send them with nextCursor for more of them."),
     nextCursor: text.describe("The next page of the relaxed search; null on its last page."),
   })
     .optional()
-    .describe("Set when only a few jobs matched every filter. List the exact matches first, then these, saying which filters they don't meet."),
+    .describe("Set when only a few jobs matched every filter, and jobs also holds some that miss a filter. List the unmarked ones first, then those marked misses, saying what they miss. totalCount counts only the unmarked ones."),
   message: z.string().optional().describe("What to tell the user about a relaxed or empty search."),
 };
 

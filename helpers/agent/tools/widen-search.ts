@@ -208,13 +208,36 @@ export const describeDropped = (dropped: WidenStepName[], searchedWith?: Widenab
 export const widenedMessage = (dropped: WidenStepName[], searchedWith?: WidenableFilters) =>
   `No jobs matched every filter. These jobs match after relaxing only ${describeDropped(dropped, searchedWith)}; every other filter still applies. Tell the user exactly what you relaxed before listing them.`;
 
-/** For a search that found a few jobs, and more after relaxing some filters. */
+/**
+ * What to say beside a job that only a relaxed search found. With one filter
+ * relaxed, that is what it misses; with several, it misses at least one.
+ */
+export function missNote(job: { experience?: string | null }, dropped: WidenStepName[]) {
+  const asks = dropped.includes("experience") && job.experience ? ` (asks for ${job.experience})` : "";
+  if (dropped.length > 1) return `may not match ${describeDropped(dropped)}${asks}`;
+  switch (dropped[0]) {
+    case "postedWithinDays":
+      return "posted earlier than asked";
+    case "minSalary":
+      return "doesn't show pay at your minimum salary";
+    case "platforms":
+      return "from another job source";
+    default:
+      return `outside the experience range searched${asks}`;
+  }
+}
+
+/**
+ * For a search that found a few jobs, and more after relaxing some filters.
+ * One list: kept apart, the extra jobs were left out of replies (agent chat
+ * review 2026-12-05).
+ */
 export const fewResultsMessage = (
   exactCount: number,
   dropped: WidenStepName[],
   searchedWith?: WidenableFilters,
 ) =>
-  `Only ${exactCount} ${exactCount === 1 ? "job matches" : "jobs match"} every filter (jobs). The jobs in moreAfterRelaxing.jobs match after relaxing only ${describeDropped(dropped, searchedWith)}. List the exact matches first, then the others under a note saying what they don't meet. Later pages of those need moreAfterRelaxing.searchedWith and its nextCursor.`;
+  `Only ${exactCount} ${exactCount === 1 ? "job matches" : "jobs match"} every filter. jobs holds ${exactCount === 1 ? "it" : "them"} first, then jobs marked misses, found by relaxing only ${describeDropped(dropped, searchedWith)}. List every job in jobs: the unmarked ones first, then the marked ones under a note saying what they miss. totalCount counts only the exact matches. More pages of the marked ones need moreAfterRelaxing.searchedWith and its nextCursor.`;
 
 /** What a search that stayed empty had already relaxed, and so isn't worth offering. */
 const alreadyTried = (dropped: WidenStepName[], searchedWith?: WidenableFilters) => {

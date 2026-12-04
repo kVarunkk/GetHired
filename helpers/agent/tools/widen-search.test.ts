@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   fewResultsMessage,
+  missNote,
   narrowWidened,
   restoreFilter,
   stillEmptyMessage,
@@ -171,6 +172,15 @@ describe("messages", () => {
   it("says what the experience range became", () => {
     expect(widenedMessage(["experience"], { maxExperience: 2 })).toContain("the experience range (now up to 2 years)");
     expect(widenedMessage(["experience"], { minExperience: 1, maxExperience: 4 })).toContain("(now 1–4 years)");
+  });
+
+  it("says what a job found by relaxing misses", () => {
+    expect(missNote({ experience: "3+ years" }, ["experience"])).toBe("outside the experience range searched (asks for 3+ years)");
+    expect(missNote({ experience: null }, ["experience"])).toBe("outside the experience range searched");
+    expect(missNote({ experience: "3+ years" }, ["minSalary"])).toBe("doesn't show pay at your minimum salary");
+    expect(missNote({ experience: "3+ years" }, ["minSalary", "experience"])).toBe(
+      "may not match the minimum salary, the experience range (asks for 3+ years)",
+    );
   });
 
   it("tells the model to list exact matches apart from the relaxed ones", () => {

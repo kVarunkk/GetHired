@@ -30,6 +30,7 @@ import {
 import {
   FEW_RESULTS,
   fewResultsMessage,
+  missNote,
   hasRoleOrCompany,
   narrowWidened,
   stillEmptyMessage,
@@ -245,8 +246,8 @@ const isFound = (list: JobList): list is FoundList => "jobs" in list && Array.is
  * Runs a search, and when a first page finds nothing, the widened searches
  * from widen-search.ts until one finds jobs, then puts back each relaxed
  * filter the jobs didn't need. A first page with only a few jobs and no next
- * page is widened too, and the extra jobs come apart from the exact ones
- * (`moreAfterRelaxing`). The result says what was relaxed (`widened`) or,
+ * page is widened too, and the extra jobs follow the exact ones in `jobs`,
+ * each marked `misses` (`moreAfterRelaxing` says what was relaxed). The result says what was relaxed (`widened`) or,
  * still empty, what the model should do instead of searching again without
  * keywords.
  */
@@ -293,12 +294,13 @@ async function searchWithWidening(
     reportWidenedSearch(ctx, toolName, narrowed.dropped, true, exactCount);
     const searchedWith = narrowed.filters;
     if (few) {
+      const near = extraJobs(narrowed.result).map((job) => ({ ...job, misses: missNote(job, narrowed.dropped) }));
       return {
         ...first,
+        jobs: [...first.jobs, ...near],
         moreAfterRelaxing: {
           dropped: narrowed.dropped,
           searchedWith,
-          jobs: extraJobs(narrowed.result),
           nextCursor: narrowed.result.nextCursor,
         },
         message: fewResultsMessage(exactCount, narrowed.dropped, searchedWith),
@@ -391,7 +393,7 @@ export function createJobTools(ctx: AgentToolContext) {
   return {
     searchJobs: tool({
       description:
-        "Search GetHired's job listings with structured filters. Free. Returns compact jobs with ids; use nextCursor to page. Needs keywords or companies unless anyRole is set. When nothing matches every filter, it relaxes the posting date, salary, sources, then experience, in that order, keeps every filter the jobs didn't need, and never relaxes the keywords, locations, companies, job types or visa requirement, or an experience level the user named: the result's widened says what was relaxed, and later pages need the filters in widened.searchedWith. When only a few jobs match and there is no next page, moreAfterRelaxing adds jobs that miss some filters. A search that still finds nothing is final: don't call it again with other titles, locations, job types or filters until the user agrees. A different search they asked for in the same message still runs.",
+        "Search GetHired's job listings with structured filters. Free. Returns compact jobs with ids; use nextCursor to page. Needs keywords or companies unless anyRole is set. When nothing matches every filter, it relaxes the posting date, salary, sources, then experience, in that order, keeps every filter the jobs didn't need, and never relaxes the keywords, locations, companies, job types or visa requirement, or an experience level the user named: the result's widened says what was relaxed, and later pages need the filters in widened.searchedWith. When only a few jobs match and there is no next page, jobs also holds ones that miss some filters, each marked misses, and moreAfterRelaxing says what was relaxed to find them. A search that still finds nothing is final: don't call it again with other titles, locations, job types or filters until the user agrees. A different search they asked for in the same message still runs.",
       inputSchema: jobFiltersInput.extend({
         anyRole: z
           .boolean()

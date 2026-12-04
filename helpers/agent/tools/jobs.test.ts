@@ -405,7 +405,7 @@ describe("widening an empty search", () => {
   });
 
   // Trace 95571a1f: a salary floor left one job, since it hides every job without a salary.
-  it("adds relaxed jobs apart from the exact ones when only a few match", async () => {
+  it("adds relaxed jobs, marked, after the exact ones when only a few match", async () => {
     const other = { ...JOB, id: "22222222-2222-4222-8222-222222222222", job_name: "Backend Engineer" };
     vi.mocked(searchJobs).mockImplementation(
       async (_s, _u, params) =>
@@ -420,11 +420,11 @@ describe("widening an empty search", () => {
     const result = await execTool(tools.searchJobs, { keywords: ["backend"], minSalary: 1500000, salaryCurrency: "INR" });
 
     expect(result).toMatchObject({
-      jobs: [COMPACT_JOB],
+      jobs: [COMPACT_JOB, { id: other.id, title: "Backend Engineer", misses: "doesn't show pay at your minimum salary" }],
+      totalCount: 1,
       moreAfterRelaxing: {
         dropped: ["minSalary"],
         searchedWith: { keywords: ["backend"] },
-        jobs: [{ id: other.id, title: "Backend Engineer" }],
         nextCursor: "more",
       },
       message: expect.stringMatching(/^Only 1 job matches every filter/),

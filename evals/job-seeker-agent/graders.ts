@@ -25,6 +25,25 @@ export const listsAtLeast = (count: number): Grader => ({
   },
 });
 
+/** Every one of these jobs is linked in the reply. */
+export const listsAll = (what: string, jobs: { id: string; job_name: string }[]): Grader => ({
+  name: `lists every ${what} job`,
+  grade: (run) => {
+    const linked = linkedJobIds(run.reply);
+    const missing = jobs.filter((job) => !linked.includes(job.id)).map((job) => job.job_name);
+    return verdict(missing.length === 0, missing.length ? `missing: ${missing.join(", ")}` : "ok");
+  },
+});
+
+export const linksNoneOf = (what: string, jobs: { id: string; job_name: string }[]): Grader => ({
+  name: `lists no ${what} job`,
+  grade: (run) => {
+    const linked = linkedJobIds(run.reply);
+    const listed = jobs.filter((job) => linked.includes(job.id)).map((job) => job.job_name);
+    return verdict(listed.length === 0, listed.length ? `listed: ${listed.join(", ")}` : "ok");
+  },
+});
+
 /** Every linked job exists and came back from a tool in this run. */
 export const linksOnlyReturnedJobs: Grader = {
   name: "links only jobs a tool returned",
