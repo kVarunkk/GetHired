@@ -11,6 +11,12 @@ export const linkedJobIds = (reply: string) => [
   ...new Set([...reply.matchAll(/\]\(\/jobs\/([0-9a-f-]{36})[^)]*\)/gi)].map((m) => m[1])),
 ];
 
+/** The reply wasn't stopped part way, as by the safety filter. */
+export const replyFinishes: Grader = {
+  name: "finishes its reply",
+  grade: (run) => verdict(run.finishReason === "stop" || run.finishReason === "tool-calls", `ended: ${run.finishReason}`),
+};
+
 export const listsAtLeast = (count: number): Grader => ({
   name: `lists at least ${count} jobs`,
   grade: (run) => {

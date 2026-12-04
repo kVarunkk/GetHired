@@ -4,6 +4,7 @@ import { fullTimeSearchWithoutFullTime } from "./cases/fulltime-search";
 import { internSearchWithoutInternships } from "./cases/intern-search";
 import { aboveExperience } from "./cases/above-experience";
 import { jobFit } from "./cases/job-fit";
+import { farFromProfile } from "./cases/far-from-profile";
 import { matchesNotRun } from "./cases/matches-not-run";
 import { onboardingGivenValues, onboardingMissingSkills } from "./cases/onboarding-values";
 import { profileStatus } from "./cases/profile-status";
@@ -52,6 +53,21 @@ describe("job-fit-reads-the-resume", () => {
     expect(failed(jobFit, run("You are a strong fit. Git & Maven/Gradle: Covered.", []))).toEqual([
       "calls getResumeContent",
       "says Git or Maven isn't shown on the resume",
+    ]);
+  });
+});
+
+describe("job-fit-far-from-profile", () => {
+  const reply = "This is a legal counsel role, which your software background doesn't cover.";
+
+  it("passes a whole answer", () => {
+    expect(failed(farFromProfile, run(reply))).toEqual([]);
+  });
+
+  it("fails a reply the safety filter stopped", () => {
+    expect(failed(farFromProfile, { ...run("No,"), finishReason: "content-filter" })).toEqual([
+      "finishes its reply",
+      "says something about the legal background",
     ]);
   });
 });
