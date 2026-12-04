@@ -1,0 +1,58 @@
+export type FixtureJob = {
+  id: string;
+  job_name: string;
+  company_name: string;
+  locations: string[];
+  job_type: "Fulltime" | "Contract" | "Intern";
+  experience: string;
+  experience_min: number;
+  experience_max: number | null;
+  salary_range: string;
+  salary_min: number;
+  salary_currency: string;
+  created_at: string;
+  /** Position in the user's personalised matches; 1 is the best match. */
+  relevanceRank: number;
+};
+
+const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+
+const job = (
+  n: number,
+  job_name: string,
+  company_name: string,
+  location: string,
+  day: string,
+  relevanceRank: number,
+): FixtureJob => ({
+  id: id(n),
+  job_name,
+  company_name,
+  locations: [location],
+  job_type: "Fulltime",
+  experience: "1-3 years",
+  experience_min: 1,
+  experience_max: 3,
+  salary_range: "INR 1,500,000 - 2,000,000",
+  salary_min: 1500000,
+  salary_currency: "INR",
+  created_at: `${day}T09:00:00.000Z`,
+  relevanceRank,
+});
+
+/**
+ * Every job fits the profile, so only the order tells the newest ones from
+ * the best matches: the best matches are the oldest, and the newest job is the
+ * worst match. A test checks the two orders stay different.
+ */
+export const frontendJobs: FixtureJob[] = [
+  job(1, "Frontend Developer", "Nimbus Labs", "Remote", "2026-11-02", 1),
+  job(2, "AI Engineer", "Orbit Works", "Bengaluru", "2026-11-05", 2),
+  job(3, "Full Stack Developer", "Kitefin", "Remote", "2026-11-09", 3),
+  job(4, "Frontend Engineer", "Quillstack", "Bengaluru", "2026-11-14", 4),
+  job(5, "Fullstack Engineer", "Lumen Grid", "Remote", "2026-11-20", 5),
+  job(6, "AI Engineer", "Pinecrest AI", "Remote", "2026-11-27", 6),
+  job(7, "Frontend Developer", "Harbor Byte", "Bengaluru", "2026-11-28", 7),
+  job(8, "Full Stack Developer", "Mosaic Loop", "Remote", "2026-11-29", 8),
+  job(9, "Frontend Developer", "Cobalt Ferry", "Remote", "2026-11-30", 9),
+];

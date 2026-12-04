@@ -10,6 +10,7 @@
     "eval:screening": "vitest run -c evals/screening-interview/vitest.config.mts",
     "eval:resume-improve": "vitest run -c evals/resume-improve/vitest.config.mts",
     "eval:agent-search": "vitest run -c evals/agent-search/vitest.config.mts",
+    "eval:job-seeker": "vitest run -c evals/job-seeker-agent/vitest.config.mts",
     "build:emails": "email build",
     "dev:emails": "email dev",
     "postinstall": "patch-package --error-on-fail"
