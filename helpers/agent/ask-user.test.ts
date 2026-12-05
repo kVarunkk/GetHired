@@ -241,3 +241,21 @@ describe("phone questions (OB-REQ-064)", () => {
     ).toBe(false);
   });
 });
+
+describe("askUserInputSchema: the phone picker", () => {
+  const parse = (question: string) => askUserInputSchema.parse({ questions: [{ question, kind: "phone" }] }).questions[0];
+
+  it.each(["Your phone number?", "What's your mobile number?", "What number can the company call you on?"])(
+    "keeps it for %s",
+    (question) => {
+      expect(parse(question).kind).toBe("phone");
+    },
+  );
+
+  it.each(["What is your notice period in days?", "Notice period (days)?"])("drops it for %s", (question) => {
+    const q = parse(question);
+
+    expect(q.kind).toBeUndefined();
+    expect(answerComplete(q, { selected: [], other: "30" })).toBe(true);
+  });
+});

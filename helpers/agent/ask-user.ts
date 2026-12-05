@@ -80,8 +80,20 @@ const applicantQuestionObject = questionObject.extend({
     ),
 });
 
+const PHONE_QUESTION = /phone|mobile|whats ?app|contact number|number\b.*\b(call|reach|contact)/i;
+
+/**
+ * The model put the phone picker on other numbers, such as a notice period,
+ * which can't be typed into it (agent eval 2026-12-05). Such a question gets
+ * the ordinary text answer.
+ */
+const phonePickerForPhonesOnly = z.preprocess((value) => {
+  const q = value as { question?: unknown; kind?: unknown } | null;
+  return q?.kind === "phone" && !PHONE_QUESTION.test(String(q.question)) ? { ...q, kind: undefined } : value;
+}, applicantQuestionObject);
+
 /** What every card and stored question is read with: the widest set of kinds. */
-export const askUserInputSchema = inputSchemaOf(applicantQuestionObject);
+export const askUserInputSchema = inputSchemaOf(phonePickerForPhonesOnly);
 /** The input the recruiter's model sees: no phone question. */
 export const recruiterAskUserInputSchema = inputSchemaOf(questionObject);
 
