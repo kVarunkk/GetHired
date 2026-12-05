@@ -1,7 +1,7 @@
 import { after } from "next/server";
 import { tool } from "ai";
 import { z } from "zod";
-import { repeatedSuggestions, type ChecksSuggestions } from "@/helpers/agent/unconfirmed-suggestions";
+import { repeatedSuggestions, unsaidSkills, type ChecksSkills, type ChecksSuggestions } from "@/helpers/agent/unconfirmed-suggestions";
 import { wrapInSandbox } from "@/helpers/ai/security";
 import { canonicalizeLocations } from "@/helpers/locations/aliases";
 import { PHONE_ERROR, phoneSchema } from "@/helpers/phone/phone-schema";
@@ -173,6 +173,13 @@ export function createOnboardingTools(ctx: AgentToolContext) {
     }
   };
 
+  /** The skills of a call that the user didn't type or pick in this chat. */
+  const unsaidSkillsIn = (input: unknown) => {
+    const skills = (input as { topSkills?: string[] } | undefined)?.topSkills;
+    if (ctx.userText === undefined || !skills?.length) return [];
+    return unsaidSkills(skills, `${ctx.userText}\n${ctx.cardAnswers ?? ""}`);
+  };
+
   return {
     getOnboardingStatus: tool({
       description:
@@ -246,7 +253,7 @@ export function createOnboardingTools(ctx: AgentToolContext) {
         }),
     }), { unconfirmedIn } satisfies ChecksSuggestions),
 
-    completeOnboarding: tool({
+    completeOnboarding: Object.assign(tool({
       description:
         "Finish the user's onboarding with their profile and resume, the same as the /get-started form. Only for users whose profile shows onboarding isn't complete; gather the required fields first. The user must approve.",
       inputSchema: onboardingInput,
@@ -326,6 +333,6 @@ export function createOnboardingTools(ctx: AgentToolContext) {
             ...(input.phone && !phoneSchema.safeParse(input.phone).success ? { phoneNotSaved: PHONE_ERROR } : {}),
           };
         }),
-    }),
+    }), { unsaidSkillsIn } satisfies ChecksSkills),
   };
 }

@@ -86,3 +86,54 @@ describe("applicantToolApproval: resume suggestions", () => {
     expect(onboardingWrites(supabase)[0]).toMatchObject({ draft: { full_name: "Grace" } });
   });
 });
+
+describe("applicantToolApproval: skills the user didn't give", () => {
+  const profile = {
+    fullName: "Ada",
+    desiredRoles: ["Analyst"],
+    jobTypes: ["Fulltime"],
+    salaryCurrency: "INR",
+    minSalary: 1000000,
+    preferredLocations: ["Bengaluru"],
+    experienceYears: 0,
+    topSkills: ["SQL", "Excel"],
+  };
+  const call = (toolName: string, input: object) => ({
+    ...saves(input),
+    content: [{ type: "tool-call" as const, toolCallId: "call-1", toolName, input: JSON.stringify(input) }],
+  });
+  const ask = (toolName: string, input: object, said: string, cardAnswers = "") =>
+    generateText({
+      model: new MockLanguageModelV4({ doGenerate: [call(toolName, input), says] }),
+      messages: asked,
+      tools: createOnboardingTools({ ...toolContext(supabase.client), userText: said, cardAnswers }),
+      toolApproval: applicantToolApproval,
+      stopWhen: isStepCount(1),
+    });
+  const request = (result: Awaited<ReturnType<typeof ask>>) =>
+    JSON.stringify(result.content.filter((part) => part.type === "tool-approval-request"));
+
+  it("names them on the final card", async () => {
+    const result = await ask("completeOnboarding", profile, "Analyst roles. I know SQL.");
+
+    expect(request(result)).toContain("You didn't type or pick these skills, so check them: Excel.");
+  });
+
+  it("names none the user typed or picked", async () => {
+    const result = await ask("completeOnboarding", profile, "I know SQL.", "Excel");
+
+    expect(request(result)).toContain("completeOnboarding");
+    expect(request(result)).not.toContain("check them");
+  });
+
+  it("saves them to the draft without a card", async () => {
+    // The suggestion check and the write each read.
+    queueOnboardingRead(supabase, { row: onboardingRow({ draft: {}, suggested: [] }), resumes: [RESUME] });
+    queueOnboardingRead(supabase, { row: onboardingRow({ draft: {}, suggested: [] }), resumes: [RESUME] });
+    queueOnboardingWrite(supabase);
+    const result = await ask("saveOnboardingProgress", { topSkills: ["Excel"] }, "Analyst roles");
+
+    expect(request(result)).toBe("[]");
+    expect(onboardingWrites(supabase)[0]).toMatchObject({ draft: { top_skills: ["Excel"] } });
+  });
+});

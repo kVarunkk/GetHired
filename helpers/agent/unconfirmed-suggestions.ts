@@ -30,3 +30,21 @@ export function repeatedSuggestions(
 
 /** Carried by a tool that saves: the input fields of a call that repeat an unconfirmed suggestion. */
 export type ChecksSuggestions = { unconfirmedIn: (input: unknown) => Promise<string[]> };
+
+/** Letters and digits, with the marks that tell skills apart: "C" isn't said by "C++" or "C#". */
+const SKILL_CHAR = "[\\p{L}\\p{N}+#]";
+
+const mentions = (text: string, skill: string) =>
+  new RegExp(`(?<!${SKILL_CHAR})${skill.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?!${SKILL_CHAR})`, "iu").test(text);
+
+/**
+ * The skills the user neither typed nor picked on a question card (`said`).
+ * The agent suggests skills when none are given (agent eval 2026-12-05), so the
+ * final setup card names these for the user to check.
+ */
+export function unsaidSkills(skills: readonly string[], said: string) {
+  return skills.filter((skill) => !mentions(said, skill.trim()));
+}
+
+/** Carried by a tool that saves skills: those in a call that aren't the user's. */
+export type ChecksSkills = { unsaidSkillsIn: (input: unknown) => string[] };

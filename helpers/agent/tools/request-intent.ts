@@ -1,4 +1,5 @@
 import { isTextUIPart, type UIMessage } from "ai";
+import { answerLabels, askUserInputSchema, askUserOutputSchema } from "../ask-user";
 
 /**
  * What the user's own words in this turn say about a job search, for the
@@ -79,6 +80,27 @@ export function chatUserText(history: readonly UIMessage[]): string {
   return history
     .filter((message) => message.role === "user")
     .flatMap((message) => message.parts.filter(isTextUIPart).map((part) => part.text))
+    .join("\n");
+}
+
+/**
+ * What the user answered on question cards, in the whole chat: the options
+ * they picked and what they typed there, without the questions.
+ */
+export function chatCardAnswers(history: readonly UIMessage[]): string {
+  return history
+    .flatMap((message) => message.parts)
+    .flatMap((part) => {
+      const tool = part as { type: string; state?: string; input?: unknown; output?: unknown };
+      if (tool.type !== "tool-askUser" || tool.state !== "output-available") return [];
+      const input = askUserInputSchema.safeParse(tool.input);
+      const output = askUserOutputSchema.safeParse(tool.output);
+      if (!input.success || !output.success || !("answers" in output.data)) return [];
+      return output.data.answers.flatMap((answer, i) => {
+        const question = input.data.questions[i];
+        return question ? answerLabels(question, answer) : [];
+      });
+    })
     .join("\n");
 }
 

@@ -18,6 +18,8 @@ export type AgentRoleToolContext = {
   requestText?: string;
   /** Everything the user typed in this chat (`chatUserText`). */
   userText?: string;
+  /** What the user answered on question cards in this chat (`chatCardAnswers`). */
+  cardAnswers?: string;
 };
 
 export type PromptInput = {

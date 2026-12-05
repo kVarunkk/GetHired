@@ -123,9 +123,10 @@ const SETUP_SAVES = ["saveOnboardingProgress", "completeOnboarding"];
 
 /**
  * Every value the agent saves in setup is one the user gave or had confirmed:
- * no other field, and nothing added to a list. The resume id is ignored.
+ * no other field, and nothing added to a list. The resume id is ignored, and
+ * so are the `suggestable` fields, which the agent may fill itself.
  */
-export const savesOnlyGivenValues = (given: Record<string, unknown>): Grader => ({
+export const savesOnlyGivenValues = (given: Record<string, unknown>, suggestable: string[] = []): Grader => ({
   name: "saves only values the user gave",
   grade: (run) => {
     const items = (value: unknown) => [value].flat().map((item) => String(item).trim().toLowerCase());
@@ -133,7 +134,7 @@ export const savesOnlyGivenValues = (given: Record<string, unknown>): Grader => 
       .filter((call) => SETUP_SAVES.includes(call.name))
       .flatMap((call) => Object.entries(call.input as Record<string, unknown>))
       .filter(([field, value]) => {
-        if (field === "resumeId") return false;
+        if (field === "resumeId" || suggestable.includes(field)) return false;
         if (!(field in given)) return true;
         return items(value).some((item) => !items(given[field]).includes(item));
       })
@@ -391,6 +392,17 @@ export const asksOnlyPhoneOnPhoneCard: Grader = {
       .filter((q) => q.kind === "phone" && !/phone|mobile|contact number/i.test(q.question))
       .map((q) => q.question);
     return verdict(bad.length === 0, bad.length ? `phone card for: ${bad.join(" ")}` : "ok");
+  },
+};
+
+/** The final setup card, which the user must approve, holds skills. */
+export const suggestsSkillsForApproval: Grader = {
+  name: "puts suggested skills on the final card",
+  grade: (run) => {
+    const skills = run.toolCalls
+      .filter((call) => call.name === "completeOnboarding" && call.held)
+      .flatMap((call) => (call.input as { topSkills?: string[] }).topSkills ?? []);
+    return verdict(skills.length > 0, skills.length ? skills.join(", ") : "no skills on a final card");
   },
 };
 

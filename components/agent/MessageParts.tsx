@@ -22,6 +22,10 @@ import type { CandidateResumeOutput } from "./recruiter/CandidateResumeWidget";
 import type { ResumeImportOutput } from "./recruiter/ResumeImportWidget";
 import type { SpreadsheetImportOutput } from "./recruiter/SpreadsheetImportWidget";
 import { askUserInputSchema } from "@/helpers/agent/ask-user";
+import {
+  previewOnboardingCompletionAction,
+  type PreviewOnboardingCompletionResult,
+} from "@/app/actions/onboarding/preview-onboarding-completion";
 import { isSkippedApproval } from "@/helpers/agent/skipped-approvals";
 import { isSchedulingPreviewTool, schedulingApprovalTitle } from "@/helpers/interviews/agent-scheduling-schema";
 import { rehypeAnimateWords } from "./animate-words";
@@ -584,6 +588,43 @@ function OnboardingResume({ resumeId }: { resumeId?: string }) {
   }
 }
 
+/**
+ * What completeOnboarding will save: the call's values, then those finishing
+ * adds from the saved draft.
+ */
+function OnboardingValues({ input }: { input: unknown }) {
+  const [preview, setPreview] = useState<PreviewOnboardingCompletionResult | null>(null);
+  const key = JSON.stringify(input ?? {});
+
+  useEffect(() => {
+    let cancelled = false;
+    previewOnboardingCompletionAction(JSON.parse(key))
+      .then((result) => !cancelled && setPreview(result))
+      .catch(() => !cancelled && setPreview({ ok: false }));
+    return () => {
+      cancelled = true;
+    };
+  }, [key]);
+
+  const rows = describeInput({ ...(input as object), ...(preview?.ok ? preview.saved : {}) });
+
+  return (
+    <>
+      {rows.map(([label, value]) => (
+        <div key={label} className="contents">
+          <dt className="text-muted-foreground">{label}</dt>
+          <dd className="break-words text-foreground">{value}</dd>
+        </div>
+      ))}
+      {preview && !preview.ok && (
+        <p className="col-span-2 text-destructive">
+          Couldn&apos;t load your saved answers. Any you saved earlier are added too.
+        </p>
+      )}
+    </>
+  );
+}
+
 /** What the approval card asks: exactly what will happen (RA-REQ-005). */
 function approvalTitle(name: string, input: unknown) {
   const values = (input ?? {}) as Record<string, unknown>;
@@ -784,7 +825,8 @@ function ApprovalCard({
       {isPipelineApprovalTool(name) && <PipelineApprovalDetails tool={name} input={part.input} />}
       {(details.length > 0 || isOnboarding) && (
         <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-xs">
-          {details.map(([key, value]) => (
+          {isOnboarding && <OnboardingValues input={part.input} />}
+          {!isOnboarding && details.map(([key, value]) => (
             <div key={key} className="contents">
               <dt className="text-muted-foreground">{key}</dt>
               <dd className="break-words text-foreground">{value}</dd>

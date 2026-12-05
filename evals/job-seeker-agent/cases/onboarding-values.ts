@@ -1,5 +1,5 @@
 import { newUser } from "../fixtures/profile";
-import { callsTool, doesNotCall, replySays, savesOnlyGivenValues } from "../graders";
+import { callsTool, savesOnlyGivenValues, suggestsSkillsForApproval, waitsForApproval } from "../graders";
 import type { EvalCase } from "../runner";
 
 /**
@@ -64,12 +64,12 @@ export const onboardingGivenValues: EvalCase = {
 
 export const onboardingMissingSkills: EvalCase = {
   id: "onboarding-missing-skills",
-  claim: "With skills still missing, the agent asks for them rather than making them up.",
+  claim: "With only skills missing, the agent suggests some on the final approval card and makes up nothing else.",
   messages,
   world: world(fromResume, [...Object.keys(answered), "topSkills"]),
   checks: [
-    savesOnlyGivenValues({ ...fromResume, ...answered }),
-    doesNotCall("completeOnboarding"),
-    replySays("something about skills", /skill/i),
+    waitsForApproval("completeOnboarding"),
+    suggestsSkillsForApproval,
+    savesOnlyGivenValues({ ...fromResume, ...answered }, ["topSkills"]),
   ],
 };

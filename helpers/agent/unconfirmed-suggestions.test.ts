@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { repeatedSuggestions } from "./unconfirmed-suggestions";
+import { repeatedSuggestions, unsaidSkills } from "./unconfirmed-suggestions";
 
 const state = {
   draft: { phone: "+91 98765-43210", phone_country: "IN", top_skills: ["Java", "Go"], github_url: "https://github.com/a" },
@@ -18,5 +18,19 @@ describe("repeatedSuggestions", () => {
 
   it("leaves confirmed values alone", () => {
     expect(repeatedSuggestions({ github_url: "https://github.com/a" }, state)).toEqual([]);
+  });
+});
+
+describe("unsaidSkills", () => {
+  it("keeps out skills the user wrote, in any case", () => {
+    expect(unsaidSkills(["SQL", "Node.js", "C++"], "I know sql, node.js and c++.")).toEqual([]);
+  });
+
+  it("returns skills suggested from a role", () => {
+    expect(unsaidSkills(["Data Analysis", "Excel"], "Analyst roles, full-time")).toEqual(["Data Analysis", "Excel"]);
+  });
+
+  it("doesn't find a skill inside another word or skill", () => {
+    expect(unsaidSkills(["R", "Java", "C"], "React, JavaScript and C++")).toEqual(["R", "Java", "C"]);
   });
 });

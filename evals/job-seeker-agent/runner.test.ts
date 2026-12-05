@@ -4,6 +4,7 @@ import { emptyLocationSearch } from "./cases/empty-location-search";
 import { fullTimeSearchWithoutFullTime } from "./cases/fulltime-search";
 import { internSearchWithoutInternships } from "./cases/intern-search";
 import { newestJobsInMyField } from "./cases/newest-jobs";
+import { onboardingMissingSkills } from "./cases/onboarding-values";
 import { reviewWithoutResume } from "./cases/resume-upload";
 import { twoSearches } from "./cases/two-searches";
 import { createWorldTools, NOT_AVAILABLE } from "./fake-world";
@@ -131,5 +132,35 @@ describe("runCase", () => {
     const options = { toolCallId: "call-1", messages: [], context: undefined };
     await expect(tools.listApplications.execute!({}, options)).resolves.toEqual(NOT_AVAILABLE);
     expect(stubbed).toEqual(["listApplications"]);
+  });
+});
+
+describe("runCase: setup approvals", () => {
+  const profile = {
+    fullName: "Sam Carter",
+    desiredRoles: ["Analyst"],
+    jobTypes: ["Fulltime"],
+    salaryCurrency: "INR",
+    minSalary: 1000000,
+    preferredLocations: ["Bengaluru"],
+    experienceYears: 0,
+    topSkills: ["Excel"],
+  };
+
+  it("holds finishing at the final card", async () => {
+    const model = new MockLanguageModelV4({ doGenerate: [call("completeOnboarding", profile), say("Check these.")] });
+    const run = await runCase(onboardingMissingSkills, model);
+
+    expect(run.toolCalls).toMatchObject([{ name: "completeOnboarding", held: true }]);
+    expect(run.approvalRequests).toEqual(["completeOnboarding"]);
+  });
+
+  it("lets a save of suggested skills through", async () => {
+    const model = new MockLanguageModelV4({
+      doGenerate: [call("saveOnboardingProgress", { topSkills: ["Excel"] }), say("Done.")],
+    });
+    const run = await runCase(onboardingMissingSkills, model);
+
+    expect(run.approvalRequests).toEqual([]);
   });
 });

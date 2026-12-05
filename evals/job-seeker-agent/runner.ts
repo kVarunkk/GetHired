@@ -14,7 +14,8 @@ export type EvalCase = {
   checks: Grader[];
 };
 
-export type ToolRecord = { name: string; input: unknown; output?: unknown };
+/** `held`: the call stopped at an approval card, so it did nothing. */
+export type ToolRecord = { name: string; input: unknown; output?: unknown; held?: boolean };
 
 export type RunRecord = {
   caseId: string;
@@ -41,7 +42,8 @@ const lastUserText = (messages: ModelMessage[]) => {
  * resumes turns after approvals; none of that happens here.
  */
 export async function runCase(evalCase: EvalCase, model: LanguageModel): Promise<RunRecord> {
-  const { tools, stubbed } = createWorldTools(evalCase.world, lastUserText(evalCase.messages));
+  const typed = evalCase.messages.flatMap((m) => (m.role === "user" && typeof m.content === "string" ? [m.content] : []));
+  const { tools, stubbed } = createWorldTools(evalCase.world, lastUserText(evalCase.messages), typed.join("\n"));
   const result = await generateText({
     model,
     system: buildSystemPrompt({
@@ -63,12 +65,23 @@ export async function runCase(evalCase: EvalCase, model: LanguageModel): Promise
     if (part.type === "tool-error") outputs.set(part.toolCallId, { error: String(part.error) });
   }
 
+  const held = new Set(
+    content.flatMap((part) => (part.type === "tool-approval-request" ? [part.toolCall.toolCallId] : [])),
+  );
+
   return {
     caseId: evalCase.id,
     reply: result.steps.map((step) => step.text).filter(Boolean).join("\n\n"),
     toolCalls: content.flatMap((part) =>
       part.type === "tool-call"
-        ? [{ name: part.toolName, input: part.input, output: outputs.get(part.toolCallId) }]
+        ? [
+            {
+              name: part.toolName,
+              input: part.input,
+              output: outputs.get(part.toolCallId),
+              ...(held.has(part.toolCallId) ? { held: true } : {}),
+            },
+          ]
         : [],
     ),
     approvalRequests: content.flatMap((part) =>

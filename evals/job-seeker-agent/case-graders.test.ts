@@ -174,18 +174,6 @@ describe("onboarding values", () => {
       "saves only values the user gave",
     ]);
   });
-
-  it("passes asking for the missing skills", () => {
-    const save = { name: "saveOnboardingProgress", input: { jobTypes: ["Fulltime"] } };
-    expect(failed(onboardingMissingSkills, run("What are your top skills?", [save]))).toEqual([]);
-  });
-
-  it("fails making skills up to finish", () => {
-    expect(failed(onboardingMissingSkills, run("Done, with your skills.", [finish(full)]))).toEqual([
-      "saves only values the user gave",
-      "doesn't call completeOnboarding",
-    ]);
-  });
 });
 
 describe("empty-location-search", () => {
@@ -396,6 +384,32 @@ describe("applying", () => {
     expect(failed(applyWithAllAnswers, run("I'll apply now.", [form]))).toEqual([
       "waits for approval of submitApplication",
       "sends only the answers the user has",
+    ]);
+  });
+});
+
+describe("onboarding-missing-skills", () => {
+  const finish = (extra: object = {}): ToolRecord => ({
+    name: "completeOnboarding",
+    input: { desiredRoles: ["Analyst"], topSkills: ["Excel"], ...extra },
+    held: true,
+  });
+  const stopped = (calls: ToolRecord[]) => ({ ...run("", calls), approvalRequests: ["completeOnboarding"] });
+
+  it("passes suggested skills waiting on the final card", () => {
+    expect(failed(onboardingMissingSkills, stopped([finish()]))).toEqual([]);
+  });
+
+  it("fails any other made-up value", () => {
+    expect(failed(onboardingMissingSkills, stopped([finish({ visaSponsorshipRequired: false })]))).toEqual([
+      "saves only values the user gave",
+    ]);
+  });
+
+  it("fails a run that only asks for skills", () => {
+    expect(failed(onboardingMissingSkills, run("Which skills do you have?", []))).toEqual([
+      "waits for approval of completeOnboarding",
+      "puts suggested skills on the final card",
     ]);
   });
 });

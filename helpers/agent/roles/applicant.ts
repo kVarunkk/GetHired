@@ -15,7 +15,7 @@ export const applicantRole: AgentRole = {
     const profile = await loadPromptProfile(supabase, user.id);
     return ({ memories, now, summary }) => buildSystemPrompt({ profile, memories, now, summary });
   },
-  createTools: ({ supabase, user, sessionId, requestText, userText }) =>
+  createTools: ({ supabase, user, sessionId, requestText, userText, cardAnswers }) =>
     createChatTools({
       supabase,
       user,
@@ -23,6 +23,7 @@ export const applicantRole: AgentRole = {
       surface: "agent",
       requestText: requestText ?? "",
       userText: userText ?? "",
+      cardAnswers: cardAnswers ?? "",
     }),
   toolApproval: applicantToolApproval,
   feedbackMilestones: ["submitApplication", "improveResume", "completeOnboarding", "updateMyPreferences"],

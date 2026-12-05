@@ -2,6 +2,7 @@ import type { ToolSet } from "ai";
 import type { User } from "@supabase/supabase-js";
 import type { AgentProfileSummary } from "@/helpers/agent/system-prompt";
 import { createChatTools } from "@/helpers/agent/tools";
+import { toProfileColumns } from "@/helpers/agent/tools/onboarding";
 import { createSupabaseMock } from "@/test/utils/supabase-mock";
 import { registerJobStore } from "./fake-search";
 import type { FixtureJob } from "./fixtures/jobs";
@@ -25,7 +26,9 @@ export type World = {
   toolOutputs?: Record<string, unknown>;
 };
 
-export function createWorldTools(world: World, requestText: string) {
+export function createWorldTools(world: World, requestText: string, userText = requestText) {
+  // The setup draft behind getOnboardingStatus, so a save is checked against it.
+  const setup = world.toolOutputs?.getOnboardingStatus as { saved?: Record<string, unknown> } | undefined;
   const supabase = createSupabaseMock({
     user: { id: "eval-user" },
     fallback: (call) => {
@@ -46,6 +49,11 @@ export function createWorldTools(world: World, requestText: string) {
       if (call.target === "user_relevant_jobs") {
         return { data: null, error: null, count: world.matches ? 0 : world.jobs.length };
       }
+      if (setup && call.target === "applicant_onboarding") {
+        return { data: { draft: toProfileColumns(setup.saved ?? {}), suggested: [] }, error: null };
+      }
+      if (setup && call.target === "applicant_contacts") return { data: null, error: null };
+      if (setup && call.target === "resumes") return { data: [], error: null };
       return { data: null, error: { message: `The eval doesn't fake "${call.target}".` } };
     },
   });
@@ -57,7 +65,8 @@ export function createWorldTools(world: World, requestText: string) {
     sessionId: "eval-session",
     surface: "agent",
     requestText,
-    userText: requestText,
+    userText,
+    cardAnswers: "",
   });
 
   /** Calls to tools that don't run here, so the report can show them. */

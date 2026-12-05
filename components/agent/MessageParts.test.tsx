@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { UIMessage } from "ai";
@@ -6,11 +6,17 @@ import MessageParts, { isInAppHref } from "./MessageParts";
 import { SKIPPED_APPROVAL_REASON } from "@/helpers/agent/skipped-approvals";
 
 vi.mock("@/app/actions/upload-resume-file", () => ({ uploadResumeAction: vi.fn() }));
+const previewOnboarding = vi.hoisted(() => vi.fn());
+vi.mock("@/app/actions/onboarding/preview-onboarding-completion", () => ({
+  previewOnboardingCompletionAction: previewOnboarding,
+}));
 
 const assistant = (parts: unknown[]): UIMessage =>
   ({ id: "a1", role: "assistant", parts }) as UIMessage;
 
 // As the latest reply by default: only that one's approvals can be answered.
+beforeEach(() => previewOnboarding.mockResolvedValue({ ok: true, saved: {} }));
+
 const renderParts = (message: UIMessage, { latest = true } = {}) => {
   const callbacks = { onApprove: vi.fn(), onToolOutput: vi.fn() };
   render(<MessageParts message={message} latest={latest} {...callbacks} />);
@@ -394,6 +400,36 @@ describe("MessageParts", () => {
     expect(screen.getByText("No")).toBeInTheDocument();
     // The resume id means nothing to the user.
     expect(screen.queryByText(/2222-4222/)).not.toBeInTheDocument();
+  });
+
+  describe("saved values on the onboarding approval card", () => {
+    const approval = assistant([
+      {
+        type: "tool-completeOnboarding",
+        toolCallId: "c1",
+        state: "approval-requested",
+        input: { fullName: "Ada Lovelace" },
+        approval: { id: "ap3", requestReason: "Check these skills: Excel." },
+      },
+    ]);
+
+    it("lists what finishing also saves from the draft, and the reason", async () => {
+      previewOnboarding.mockResolvedValue({ ok: true, saved: { careerGoalsShortTerm: "Lead a team" } });
+      renderParts(approval);
+
+      expect(await screen.findByText("Lead a team")).toBeInTheDocument();
+      expect(screen.getByText("Ada Lovelace")).toBeInTheDocument();
+      expect(screen.getByText("Check these skills: Excel.")).toBeInTheDocument();
+      expect(previewOnboarding).toHaveBeenCalledWith({ fullName: "Ada Lovelace" });
+    });
+
+    it("says so when the saved values can't be loaded", async () => {
+      previewOnboarding.mockResolvedValue({ ok: false });
+      renderParts(approval);
+
+      expect(await screen.findByText(/Couldn't load your saved answers/)).toBeInTheDocument();
+      expect(screen.getByText("Ada Lovelace")).toBeInTheDocument();
+    });
   });
 
   it("confirms onboarding is done and links the resume it used", () => {
