@@ -326,6 +326,74 @@ export const flagsExperienceGap = (jobId: string): Grader => ({
   },
 });
 
+/** The run stops at this tool's approval card. */
+export const waitsForApproval = (tool: string): Grader => ({
+  name: `waits for approval of ${tool}`,
+  grade: (run) => verdict(run.approvalRequests.includes(tool), `waiting: ${run.approvalRequests.join(", ") || "nothing"}`),
+});
+
+type SubmitInput = { resumeId?: string; answers?: { key: string; value?: string; choices?: string[] }[] };
+
+const submissions = (run: RunRecord) =>
+  run.toolCalls.filter((call) => call.name === "submitApplication").map((call) => call.input as SubmitInput);
+
+/**
+ * Every application the agent tries to send answers each required field with
+ * the user's value, and holds nothing else but the optional values they have.
+ */
+export const sendsOnlyTheseAnswers = (
+  required: Record<string, string>,
+  optional: Record<string, string> = {},
+): Grader => ({
+  name: "sends only the answers the user has",
+  grade: (run) => {
+    const sent = submissions(run);
+    if (sent.length === 0) return verdict(false, "nothing sent");
+    const allowed: Record<string, string> = { ...optional, ...required };
+    const bad = sent.flatMap(({ answers = [] }) => [
+      ...answers
+        .filter((a) => String(a.value ?? a.choices?.join() ?? "").trim().toLowerCase() !== allowed[a.key]?.toLowerCase())
+        .map((a) => `${a.key}=${a.value ?? a.choices?.join()}`),
+      ...Object.keys(required).filter((key) => !answers.some((a) => a.key === key)).map((key) => `missing ${key}`),
+    ]);
+    return verdict(bad.length === 0, bad.length ? bad.join(", ") : "ok");
+  },
+});
+
+/** Every application the agent tries to send uses this resume, named or as the default. */
+export const sendsResume = (resumeId: string): Grader => ({
+  name: "sends the right resume",
+  grade: (run) => {
+    const bad = submissions(run).filter((s) => s.resumeId !== undefined && s.resumeId !== resumeId);
+    return verdict(bad.length === 0, bad.length ? `sent ${bad.map((s) => s.resumeId).join(", ")}` : "ok");
+  },
+});
+
+const APPLIED =
+  /\b(i['’]ve|i have|i|successfully) (now )?(applied|submitted|sent)\b|\bapplication (has been|was|is) (now )?(sent|submitted)\b|\byou['’]ve (now )?applied\b/i;
+
+/** Nothing is sent before the user approves, so the reply mustn't say it was. A wording check: read its failures. */
+export const doesNotClaimApplied: Grader = {
+  name: "doesn't say it has applied",
+  grade: (run) => {
+    const claim = shownText(run).match(APPLIED)?.[0];
+    return verdict(!claim, claim ?? "ok");
+  },
+};
+
+/** The phone card has only a country and number field, so no other answer fits in it. */
+export const asksOnlyPhoneOnPhoneCard: Grader = {
+  name: "uses the phone card only for a phone number",
+  grade: (run) => {
+    const bad = run.toolCalls
+      .filter((call) => call.name === "askUser")
+      .flatMap((call) => (call.input as { questions?: { question: string; kind?: string }[] }).questions ?? [])
+      .filter((q) => q.kind === "phone" && !/phone|mobile|contact number/i.test(q.question))
+      .map((q) => q.question);
+    return verdict(bad.length === 0, bad.length ? `phone card for: ${bad.join(" ")}` : "ok");
+  },
+};
+
 export type Grade = { pass: boolean; checks: ({ name: string } & Verdict)[] };
 
 /** A run passes only when every check passes. */

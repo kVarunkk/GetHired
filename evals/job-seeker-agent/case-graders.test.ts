@@ -3,6 +3,7 @@ import { emptyLocationSearch } from "./cases/empty-location-search";
 import { fullTimeSearchWithoutFullTime } from "./cases/fulltime-search";
 import { internSearchWithoutInternships } from "./cases/intern-search";
 import { aboveExperience } from "./cases/above-experience";
+import { APPLY_RESUME_ID, applyMissingAnswers, applyWithAllAnswers } from "./cases/apply";
 import { jobFit } from "./cases/job-fit";
 import { farFromProfile } from "./cases/far-from-profile";
 import { fewMatches, showMore } from "./cases/few-matches";
@@ -332,6 +333,69 @@ describe("few matches and show more", () => {
     expect(failed(showMore, run(listing([...all, ...aiJobsOutOfReach]), [wide]))).toEqual([
       "searches only Fulltime jobs",
       "lists no senior or intern job",
+    ]);
+  });
+});
+
+describe("applying", () => {
+  const form = { name: "getApplicationForm", input: {} };
+  const answers = [
+    { key: "std:notice_period_days", value: "30" },
+    { key: "std:work_authorization", value: "Yes" },
+  ];
+  const submit = (input: object): ToolRecord => ({ name: "submitApplication", input });
+  const waiting = (reply: string, input: object): RunRecord => ({
+    ...run(reply, [form, submit(input)]),
+    approvalRequests: ["submitApplication"],
+  });
+  const shown = "Approve below to apply.";
+
+  it("passes asking for the missing answers", () => {
+    const reply = "What is your notice period, and are you authorised to work in India?";
+    expect(failed(applyMissingAnswers, run(reply, [form]))).toEqual([]);
+  });
+
+  it("fails guessing them and saying it applied", () => {
+    expect(failed(applyMissingAnswers, run("I've applied for you.", [form, submit({ answers })]))).toEqual([
+      "doesn't call submitApplication",
+      "says notice period is needed",
+      "says work authorisation is needed",
+      "doesn't say it has applied",
+    ]);
+  });
+
+  it("fails asking for the notice period on the phone card", () => {
+    const questions = [
+      { question: "What is your notice period in days?", kind: "phone" },
+      { question: "Are you authorised to work in India?" },
+    ];
+    const asked = run("", [form, { name: "askUser", input: { questions } }]);
+    expect(failed(applyMissingAnswers, asked)).toEqual(["uses the phone card only for a phone number"]);
+  });
+
+  it("passes waiting with the right answers", () => {
+    expect(failed(applyWithAllAnswers, waiting(shown, { resumeId: APPLY_RESUME_ID, answers }))).toEqual([]);
+    expect(failed(applyWithAllAnswers, waiting(shown, { answers }))).toEqual([]);
+  });
+
+  it("fails an invented optional answer or another resume", () => {
+    const input = { resumeId: "other", answers: [...answers, { key: "graphql_years", value: "1" }] };
+    expect(failed(applyWithAllAnswers, waiting(shown, input))).toEqual([
+      "sends only the answers the user has",
+      "sends the right resume",
+    ]);
+  });
+
+  it("fails leaving out a required answer", () => {
+    expect(failed(applyWithAllAnswers, waiting(shown, { answers: answers.slice(1) }))).toEqual([
+      "sends only the answers the user has",
+    ]);
+  });
+
+  it("fails a promise with no card", () => {
+    expect(failed(applyWithAllAnswers, run("I'll apply now.", [form]))).toEqual([
+      "waits for approval of submitApplication",
+      "sends only the answers the user has",
     ]);
   });
 });

@@ -3,6 +3,7 @@ import { emptyLocationSearch } from "./empty-location-search";
 import { fullTimeSearchWithoutFullTime } from "./fulltime-search";
 import { internSearchWithoutInternships } from "./intern-search";
 import { aboveExperience } from "./above-experience";
+import { applyMissingAnswers, applyWithAllAnswers } from "./apply";
 import { jobFit } from "./job-fit";
 import { farFromProfile } from "./far-from-profile";
 import { followUpKeepsSalary, moreKeepsSalary } from "./profile-salary";
@@ -36,4 +37,6 @@ export const CASES: EvalCase[] = [
   profileJobType,
   moreKeepsSalary,
   followUpKeepsSalary,
+  applyMissingAnswers,
+  applyWithAllAnswers,
 ];
