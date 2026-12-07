@@ -41,6 +41,7 @@ let supabase: SupabaseMock;
 
 beforeEach(() => {
   supabase = createSupabaseMock();
+  vi.mocked(deductUserCreditsHelper).mockClear();
   vi.mocked(deductUserCreditsHelper).mockResolvedValue({ success: true });
 });
 
@@ -81,9 +82,24 @@ describe("rerankJobsForUser", () => {
     expect(deductUserCreditsHelper).toHaveBeenCalledExactlyOnceWith(
       supabase.client,
       "u1",
-      TAICredits.AI_SEARCH_ASK_AI_RESUME,
+      TAICredits.AI_SMART_SEARCH,
     );
     expect(generateText).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["job_digest", true, 0],
+    ["job_digest", false, 1],
+    ["job_digest_with_suggestions", true, 1],
+  ] as const)("on %s with a free search %s, charges %i times", async (type, free, charges) => {
+    supabase.queue("all_jobs", { data: [], error: null });
+    supabase.queue("user_info", { data: PROFILE, error: null });
+    supabase.queueRpc("claim_free_search", { data: free, error: null });
+    vi.mocked(rerankWithJev).mockResolvedValue({ reranked_job_ids: [], filtered_out_ids: [] });
+
+    await rerankJobsForUser(supabase.client, { userId: "u1", jobs: JOBS, type });
+
+    expect(deductUserCreditsHelper).toHaveBeenCalledTimes(charges);
   });
 
   it("adds reasons for the top jobs on a digest with suggestions", async () => {
@@ -164,7 +180,7 @@ describe("rerankSimilarJobs", () => {
     expect(deductUserCreditsHelper).toHaveBeenCalledExactlyOnceWith(
       supabase.client,
       "u1",
-      TAICredits.AI_SEARCH_ASK_AI_RESUME,
+      TAICredits.AI_SMART_SEARCH,
     );
   });
 });

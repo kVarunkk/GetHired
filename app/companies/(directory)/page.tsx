@@ -110,7 +110,7 @@ export default async function JobsPage({
       params.get("sortBy") === "relevance" &&
       user &&
       companiesData &&
-      ai_credits >= TAICredits.AI_SEARCH_ASK_AI_RESUME
+      ai_credits >= TAICredits.AI_SMART_SEARCH
     ) {
       try {
         const aiRerankRes = await fetch(`${url}/api/ai-search/companies`, {
@@ -159,7 +159,7 @@ export default async function JobsPage({
       params.get("sortBy") === "relevance" &&
       user &&
       companiesData &&
-      ai_credits < TAICredits.AI_SEARCH_ASK_AI_RESUME
+      ai_credits < TAICredits.AI_SMART_SEARCH
     ) {
       const companiesMap = new Map(
         companiesData.map((company) => [company.id, company]),

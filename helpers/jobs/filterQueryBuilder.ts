@@ -81,6 +81,7 @@ export const buildQuery = async (
     excludeJobIds,
     jobEmbedding,
     relevanceSearchType,
+    presetMatchedJobIds,
   }: {
     jobType: string | null;
     visaRequirement: string | null;
@@ -112,6 +113,11 @@ export const buildQuery = async (
       | "job_digest_with_suggestions"
       | "similar_jobs"
       | null;
+    /**
+     * Job ids a location-aware search already matched (helpers/jobs/location-feed.ts).
+     * The user-embedding digests use them instead of the worldwide vector search.
+     */
+    presetMatchedJobIds?: string[] | null;
   },
 ): Promise<JobsBuildQueryResult> => {
   try {
@@ -229,6 +235,13 @@ export const buildQuery = async (
 
     // --- VECTOR SEARCH ---
     if (
+      presetMatchedJobIds &&
+      (relevanceSearchType === "job_digest" ||
+        relevanceSearchType === "job_digest_with_suggestions")
+    ) {
+      matchedJobIds = presetMatchedJobIds;
+      query = query.in("id", matchedJobIds);
+    } else if (
       ((relevanceSearchType === "job_digest" ||
         relevanceSearchType === "job_digest_with_suggestions") &&
         userEmbedding) ||

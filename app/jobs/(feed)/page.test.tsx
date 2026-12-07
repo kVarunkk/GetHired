@@ -21,6 +21,7 @@ vi.mock("@/helpers/jobs/search-jobs", async (importOriginal) => ({
   searchJobs: vi.fn(),
 }));
 vi.mock("@/helpers/job-alerts/page-state", () => ({ loadJobAlertFeedState: async () => null }));
+vi.mock("@/helpers/jobs/feed-advice", () => ({ loadFeedAdvice: async () => null }));
 vi.mock("@/helpers/posthog/report-error", () => ({ reportError: vi.fn() }));
 vi.mock("@/helpers/posthog/EventCaptureServerException", () => ({ eventCaptureServerException: vi.fn() }));
 vi.mock("@/components/FilterComponent", () => ({ default: () => null }));

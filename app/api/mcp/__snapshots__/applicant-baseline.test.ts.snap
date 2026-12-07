@@ -680,7 +680,7 @@ exports[`applicant MCP baseline > tools/list for an applicant 1`] = `
       "readOnlyHint": true,
       "title": "Jobs matched to me",
     },
-    "description": "Find jobs matched to the user's profile and primary resume, best matches first. Needs at least 5 AI credits but does not spend them.",
+    "description": "Find jobs matched to the user's profile and primary resume, best matches first. Needs at least 3 AI credits but does not spend them.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -920,7 +920,7 @@ exports[`applicant MCP baseline > tools/list for an applicant 1`] = `
       "readOnlyHint": true,
       "title": "Similar jobs",
     },
-    "description": "Find jobs similar to a given job, most similar first. Returns compact jobs (id, title, company, locations, salary, job type, experience, posted date and link) with totalCount. May spend 5 AI credits to re-rank the results with AI when the user has enough credits.",
+    "description": "Find jobs similar to a given job, most similar first. Returns compact jobs (id, title, company, locations, salary, job type, experience, posted date and link) with totalCount. May spend 3 AI credits to re-rank the results with AI when the user has enough credits.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {

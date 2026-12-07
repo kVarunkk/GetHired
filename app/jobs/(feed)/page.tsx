@@ -22,6 +22,7 @@ import { eventCaptureServerException } from "@/helpers/posthog/EventCaptureServe
 import { myJobsPath } from "@/helpers/tracker/paths";
 import JobAlertClickTracker from "@/components/job-alerts/JobAlertClickTracker";
 import { loadJobAlertFeedState } from "@/helpers/job-alerts/page-state";
+import { loadFeedAdvice } from "@/helpers/jobs/feed-advice";
 
 export async function generateMetadata({
   searchParams,
@@ -182,6 +183,12 @@ export default async function JobsPage({
   //   params.set("createdAfter", "30");
   // }
 
+  // Only the user's own AI feed, not "similar jobs".
+  const feedAdvice =
+    user && !isCompanyUser && isRelevantSorting && !params.get("jobId")
+      ? await loadFeedAdvice(supabase, user.id)
+      : null;
+
   let initialJobs: AllJobWithRelations[] = [];
   let count: number = 0;
   let initialCursor: string | null = null;
@@ -283,6 +290,7 @@ export default async function JobsPage({
             initialCursor={initialCursor}
             error={error}
             jobAlert={jobAlert}
+            feedAdvice={feedAdvice}
           />
         </ClientTabs>
       </div>

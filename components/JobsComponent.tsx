@@ -39,6 +39,8 @@ import type { SuggestedTier } from "@/helpers/billing/errors";
 import { useInfiniteScroll } from "@/hooks/useInfiniteScroll";
 import { useRelevantJobPoller } from "@/hooks/useRelevantJobPoller";
 import ProfileCompletionBanner from "./ProfileCompletionBanner";
+import FeedSuggestionsCard from "./FeedSuggestionsCard";
+import type { FeedAdvice } from "@/helpers/jobs/feed-advice-view";
 import JobAlertSlot, {
   searchWithoutControls,
   type JobAlertFeedProps,
@@ -65,6 +67,7 @@ export default function JobsComponent({
   hiddenCount = 0,
   upgradePlan = null,
   jobAlert = null,
+  feedAdvice = null,
 }: {
   initialJobs:
     AllJobWithRelations[] | AllProfileWithRelations[] | TCompanyInfo[];
@@ -86,6 +89,8 @@ export default function JobsComponent({
   upgradePlan?: SuggestedTier | null;
   /** Jobs search: the viewer's alert state for this search (JA-REQ-010–016). */
   jobAlert?: JobAlertFeedProps | null;
+  /** AI Smart Search feed: what would find more jobs, when it holds few. */
+  feedAdvice?: FeedAdvice | null;
 }) {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -165,6 +170,9 @@ export default function JobsComponent({
   const isGenerated = feedView === "generated";
   const isFailed = feedView === "failed";
   const isPending = feedView === "pending";
+  const showAdvice = !!feedAdvice && isSuitable && !isSimilarSearch && isGenerated;
+  // With only the AI sort on, an empty list means no matches, not a strict filter.
+  const isEmptyFeed = showAdvice && Array.from(searchParams.keys()).every((key) => key === "sortBy");
 
   const {
     items: jobs,
@@ -269,6 +277,7 @@ export default function JobsComponent({
               <JobAlertSlot placement="empty" {...jobAlert} />
             </div>
           )}
+          {isEmptyFeed ? null : (
           <p className="text-muted-foreground mt-20 mx-auto text-center">
             No{" "}
             {isCompanyUser && current_page === "profiles"
@@ -290,6 +299,7 @@ export default function JobsComponent({
               Clear Filters
             </ModifiedLink>
           </p>
+          )}
         </>
       );
     }
@@ -409,6 +419,7 @@ export default function JobsComponent({
     jobPostingId,
     showAlerts,
     jobAlert,
+    isEmptyFeed,
   ]);
 
   return (
@@ -562,6 +573,8 @@ export default function JobsComponent({
           )}
         </div>
       </div>
+
+      {showAdvice && !error && <FeedSuggestionsCard advice={feedAdvice} />}
 
       {error ? (
         <div className="flex flex-col items-center justify-center my-20 gap-5">

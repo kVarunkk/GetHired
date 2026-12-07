@@ -526,7 +526,7 @@ export function createJobTools(ctx: AgentToolContext) {
 
     findRelevantJobs: tool({
       description:
-        "Find jobs matched to the user's profile and primary resume, best matches first. Needs at least 5 AI credits but does not spend them.",
+        "Find jobs matched to the user's profile and primary resume, best matches first. Needs at least 3 AI credits but does not spend them.",
       inputSchema: z.object({
         filters: jobFiltersInput
           .optional()
@@ -613,7 +613,7 @@ export function createJobTools(ctx: AgentToolContext) {
 
     findSimilarJobs: tool({
       description:
-        "Find jobs similar to a given job. May spend 5 AI credits to re-rank results with AI when the user has enough credits.",
+        "Find jobs similar to a given job. May spend 3 AI credits to re-rank results with AI when the user has enough credits.",
       inputSchema: z.object({ jobId: uuidInput("job"), limit: limitInput }),
       execute: ({ jobId, limit }) =>
         withToolErrors(ctx, "findSimilarJobs", async () =>

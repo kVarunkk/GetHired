@@ -105,6 +105,7 @@ export async function rerankWithJev<
     aggregateScore: number;
   }> = [];
   const scoresById: Record<string, ProfileMatchScores> = {};
+  const jobScores: Record<string, number> = {};
 
   // A failed evaluation says nothing about the item. When most of them fail,
   // the order means nothing: throw, so nobody is charged and callers keep what
@@ -188,6 +189,14 @@ export async function rerankWithJev<
         locationMatch,
       } = scores as EvaluationResultAnswers<"job_digest">;
 
+      const aggregateScore =
+        skillsMatch.score * 0.5 +
+        experienceMatch.score * 0.3 +
+        roleAlignment.score * 0.2 +
+        locationMatch.score * 0.1;
+      // Rejected jobs too: a thin feed gets some back, best first.
+      jobScores[evaluated.itemId] = aggregateScore;
+
       if ((preferenceMismatch?.probability ?? 0) >= 0.8) {
         filtered_out_ids.push(evaluated.itemId);
         continue;
@@ -197,12 +206,6 @@ export async function rerankWithJev<
         filtered_out_ids.push(evaluated.itemId);
         continue;
       }
-
-      const aggregateScore =
-        skillsMatch.score * 0.5 +
-        experienceMatch.score * 0.3 +
-        roleAlignment.score * 0.2 +
-        locationMatch.score * 0.1;
 
       validEvaluations.push({
         id: evaluated.itemId,
@@ -220,6 +223,7 @@ export async function rerankWithJev<
       .concat(failures.map((item) => item.itemId)),
     filtered_out_ids,
     ...(isProfileRerank ? { scores: scoresById } : {}),
+    ...(Object.keys(jobScores).length ? { jobScores } : {}),
   };
 }
 

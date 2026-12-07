@@ -1041,7 +1041,7 @@ No saved memories.",
       },
     },
     "findRelevantJobs": {
-      "description": "Find jobs matched to the user's profile and primary resume, best matches first. Needs at least 5 AI credits but does not spend them.",
+      "description": "Find jobs matched to the user's profile and primary resume, best matches first. Needs at least 3 AI credits but does not spend them.",
       "input": {
         "$schema": "http://json-schema.org/draft-07/schema#",
         "additionalProperties": false,
@@ -1169,7 +1169,7 @@ No saved memories.",
       },
     },
     "findSimilarJobs": {
-      "description": "Find jobs similar to a given job. May spend 5 AI credits to re-rank results with AI when the user has enough credits.",
+      "description": "Find jobs similar to a given job. May spend 3 AI credits to re-rank results with AI when the user has enough credits.",
       "input": {
         "$schema": "http://json-schema.org/draft-07/schema#",
         "additionalProperties": false,

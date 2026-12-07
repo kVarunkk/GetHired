@@ -12,6 +12,10 @@ interface RerankResult {
   totalCount: number;
   /** The rerank was tried and failed: these are in vector order, unfiltered. */
   rerankFailed?: true;
+  /** How many of the first jobs the AI read and kept; the rest follow unread. */
+  checkedCount?: number;
+  /** The AI's score by job id, rejected jobs included. */
+  jobScores?: Record<string, number>;
 }
 
 /**
@@ -49,7 +53,7 @@ export async function rerankJobsIfApplicable(
   let finalCount = initialCount;
   let removedJobs: AllJobWithRelations[] = [];
 
-  const requiredCredits = TAICredits.AI_SEARCH_ASK_AI_RESUME;
+  const requiredCredits = TAICredits.AI_SMART_SEARCH;
 
   // Restore vector similarity order first
   if (matchedJobIds.length > 0) {
@@ -59,6 +63,8 @@ export async function rerankJobsIfApplicable(
       .filter((job): job is AllJobWithRelations => !!job);
   }
   let finalJobs = initialJobs;
+  let checkedCount: number | undefined;
+  let jobScores: Record<string, number> | undefined;
 
   if (
     cursor ||
@@ -99,6 +105,8 @@ export async function rerankJobsIfApplicable(
             type: relevanceSearchType,
           });
 
+    jobScores = aiRerankResult?.jobScores;
+
     if (aiRerankResult?.rerankedJobs) {
       const filteredOutIdsSet = new Set(aiRerankResult.filteredOutJobs || []);
       const jobMap = new Map(toRerank.map((job) => [job.id, job]));
@@ -136,6 +144,7 @@ export async function rerankJobsIfApplicable(
 
         finalJobs = reorderedJobs;
         finalCount = reorderedJobs.length;
+        checkedCount = reorderedJobs.length;
       } else {
         // Old shape: string[]
         const uniqueRerankedIds = Array.from(
@@ -152,6 +161,7 @@ export async function rerankJobsIfApplicable(
 
         finalJobs = reorderedJobs;
         finalCount = reorderedJobs.length;
+        checkedCount = reorderedJobs.length - removedJobs.length;
       }
     }
   } catch (e) {
@@ -159,5 +169,10 @@ export async function rerankJobsIfApplicable(
     return { initialJobs, totalCount: initialCount, rerankFailed: true };
   }
 
-  return { initialJobs: finalJobs, totalCount: finalCount };
+  return {
+    initialJobs: finalJobs,
+    totalCount: finalCount,
+    ...(checkedCount === undefined ? {} : { checkedCount }),
+    ...(jobScores ? { jobScores } : {}),
+  };
 }
