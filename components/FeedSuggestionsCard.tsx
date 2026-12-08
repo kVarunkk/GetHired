@@ -6,38 +6,73 @@ import { Loader2 } from "lucide-react";
 import toast from "react-hot-toast";
 import { mutate } from "swr";
 import { Button } from "./ui/button";
-import { applyFeedSuggestionAction } from "@/app/actions/jobs/apply-feed-suggestion";
+import FeedChangesDialog, { type FeedPick } from "./FeedChangesDialog";
+import { applyFeedChangesAction } from "@/app/actions/jobs/apply-feed-suggestion";
+import type { FeedChanges } from "@/helpers/jobs/feed-advice";
 import { JOB_TYPE_LABELS, type FeedAdvice } from "@/helpers/jobs/feed-advice-view";
 import type { FeedSuggestion } from "@/helpers/jobs/feed-suggestions";
 import { PROFILE_API_KEY } from "@/utils/utils";
 import { TAICredits } from "@/utils/types";
 
 const FILL_IN = {
-  add_places: { text: "Add a city or country to see on-site jobs.", href: "/get-started", action: "Add locations" },
-  resume: { text: "Add your resume so we can match your experience.", href: "/resume", action: "Add resume" },
-  skills: { text: "Add more of your skills.", href: "/get-started", action: "Add skills" },
+  add_places: { text: "Add a city or country to see on-site jobs.", action: "Add locations" },
+  skills: { text: "Add more of your skills.", action: "Add skills" },
 } as const;
 
 const rowClass = "flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4";
 
-/** Shown above a thin AI Smart Search feed: what would find more jobs. */
-export default function FeedSuggestionsCard({ advice }: { advice: FeedAdvice }) {
-  const [applying, setApplying] = useState<string | null>(null);
-  const { matchCount, suggestions, rebuildIsFree } = advice;
-  const canApply = suggestions.some((s) => "value" in s);
+const toPick = (suggestion: Extract<FeedSuggestion, { value: string }>): FeedPick => ({
+  kind: suggestion.kind,
+  value: suggestion.value,
+  label:
+    suggestion.kind === "role"
+      ? `Add “${suggestion.value}” to your roles`
+      : `Include ${JOB_TYPE_LABELS[suggestion.value]}`,
+});
 
-  const apply = async (suggestion: Extract<FeedSuggestion, { value: string }>) => {
-    setApplying(suggestion.value);
-    const result = await applyFeedSuggestionAction({ kind: suggestion.kind, value: suggestion.value });
+/** Shown above a thin AI Smart Search feed: what would find more jobs. */
+export default function FeedSuggestionsCard({
+  advice,
+  lacksCredits = false,
+}: {
+  advice: FeedAdvice;
+  /** The balance can't pay for a rebuild. */
+  lacksCredits?: boolean;
+}) {
+  const [saving, setSaving] = useState<string | null>(null);
+  const [dialog, setDialog] = useState<"all" | "skills" | "add_places" | null>(null);
+  const { matchCount, suggestions, rebuildIsFree } = advice;
+  const picks = suggestions.flatMap((s) => ("value" in s ? [toPick(s)] : []));
+  const has = (kind: "skills" | "add_places") => suggestions.some((s) => s.kind === kind);
+  // Applying would change the profile and rebuild nothing.
+  const needsTopUp = !rebuildIsFree && lacksCredits;
+  const cost = rebuildIsFree
+    ? "Saving updates your profile and rebuilds your matches for free."
+    : `Saving updates your profile and rebuilds your matches for ${TAICredits.AI_SMART_SEARCH} AI credits. Your free rebuild for today is used.`;
+
+  const save = async (changes: FeedChanges, key: string) => {
+    setSaving(key);
+    const result = await applyFeedChangesAction(changes as Parameters<typeof applyFeedChangesAction>[0]);
     if (result.ok) {
-      toast.success("Profile updated. We're rebuilding your matches.");
+      toast.success(
+        result.refresh === "no_credits"
+          ? `Profile updated. Rebuilding your matches needs ${TAICredits.AI_SMART_SEARCH} AI credits.`
+          : "Profile updated. We're rebuilding your matches.",
+      );
+      setDialog(null);
       // The feed shows its progress from the profile.
       await mutate(PROFILE_API_KEY);
     } else {
       toast.error(result.error);
     }
-    setApplying(null);
+    setSaving(null);
   };
+
+  const topUp = (
+    <Button size="sm" variant="outline" asChild>
+      <Link href="/dashboard/buy-credits">Top up</Link>
+    </Button>
+  );
 
   return (
     <section aria-labelledby="feed-suggestions-title" className="rounded-2xl border border-brand/30 bg-brandSoft p-5">
@@ -54,43 +89,73 @@ export default function FeedSuggestionsCard({ advice }: { advice: FeedAdvice }) 
 
       {suggestions.length > 0 && (
         <ul className="mt-4 divide-y rounded-xl border bg-background">
-          {suggestions.map((suggestion) =>
-            "value" in suggestion ? (
-              <li key={`${suggestion.kind}-${suggestion.value}`} className={rowClass}>
-                <p className="text-sm">
-                  <span className="font-medium">
-                    {suggestion.kind === "role"
-                      ? `Add “${suggestion.value}” to your roles`
-                      : `Include ${JOB_TYPE_LABELS[suggestion.value]}`}
-                  </span>
-                  <span className="text-muted-foreground">
-                    {" "}
-                    · {suggestion.jobIds.length} or more matching jobs
-                  </span>
-                </p>
-                <Button size="sm" variant="brand" disabled={applying !== null} onClick={() => apply(suggestion)}>
-                  {applying === suggestion.value && <Loader2 className="h-4 w-4 animate-spin" />}
-                  Apply
-                </Button>
-              </li>
-            ) : (
+          {suggestions.map((suggestion) => {
+            if ("value" in suggestion) {
+              const pick = toPick(suggestion);
+              return (
+                <li key={`${pick.kind}-${pick.value}`} className={rowClass}>
+                  <p className="text-sm">
+                    <span className="font-medium">{pick.label}</span>
+                    <span className="text-muted-foreground"> · {suggestion.jobIds.length} or more matching jobs</span>
+                  </p>
+                  {needsTopUp ? (
+                    topUp
+                  ) : (
+                    <Button
+                      size="sm"
+                      variant="brand"
+                      disabled={saving !== null}
+                      onClick={() => save({ picks: [{ kind: pick.kind, value: pick.value }] }, pick.value)}
+                    >
+                      {saving === pick.value && <Loader2 className="h-4 w-4 animate-spin" />}
+                      Apply
+                    </Button>
+                  )}
+                </li>
+              );
+            }
+            return (
               <li key={suggestion.kind} className={rowClass}>
                 <p className="text-sm">{FILL_IN[suggestion.kind].text}</p>
-                <Button size="sm" variant="outline" asChild>
-                  <Link href={FILL_IN[suggestion.kind].href}>{FILL_IN[suggestion.kind].action}</Link>
-                </Button>
+                {needsTopUp ? (
+                  topUp
+                ) : (
+                  <Button size="sm" variant="outline" disabled={saving !== null} onClick={() => setDialog(suggestion.kind)}>
+                    {FILL_IN[suggestion.kind].action}
+                  </Button>
+                )}
               </li>
-            ),
-          )}
+            );
+          })}
         </ul>
       )}
 
-      {canApply && (
-        <p className="mt-3 text-xs text-muted-foreground">
-          {rebuildIsFree
-            ? "Applying updates your profile and rebuilds your matches for free."
-            : `Applying updates your profile and rebuilds your matches for ${TAICredits.AI_SMART_SEARCH} AI credits. Your free rebuild for today is used.`}
-        </p>
+      {suggestions.length > 0 && (
+        <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+          <p className="text-xs text-muted-foreground">
+            {needsTopUp
+              ? `Rebuilding your matches needs ${TAICredits.AI_SMART_SEARCH} AI credits. Your free rebuild for today is used.`
+              : cost}
+          </p>
+          {suggestions.length > 1 && !needsTopUp && (
+            <Button size="sm" variant="brand" disabled={saving !== null} onClick={() => setDialog("all")}>
+              Apply all
+            </Button>
+          )}
+        </div>
+      )}
+
+      {dialog && (
+        <FeedChangesDialog
+          title={dialog === "all" ? "Apply all suggestions" : FILL_IN[dialog].action}
+          picks={dialog === "all" ? picks : []}
+          skills={(dialog === "all" || dialog === "skills") && has("skills") ? advice.skills : undefined}
+          locations={(dialog === "all" || dialog === "add_places") && has("add_places") ? advice.locations : undefined}
+          cost={cost}
+          saving={saving !== null}
+          onSave={(changes) => save(changes, "dialog")}
+          onClose={() => setDialog(null)}
+        />
       )}
     </section>
   );

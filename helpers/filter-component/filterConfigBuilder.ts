@@ -38,7 +38,7 @@ export const filterConfigBuilder = (
           name: "jobTitleKeywords",
           label: "Job Title Keywords",
           type: "multi-select-input",
-          placeholder: "Type or select from dropdown",
+          placeholder: "Select or add...",
           options: toOptions(commonJobTitleKeywords),
         },
         {
@@ -126,7 +126,7 @@ export const filterConfigBuilder = (
           name: "jobRole",
           label: "Job Role",
           type: "multi-select-input",
-          placeholder: "Type or select from dropdown",
+          placeholder: "Select or add...",
           options: toOptions(
             mergeOptions(commonJobTitles, uniqueJobRoles?.map((each) => each.job_role) ?? []),
           ),
@@ -136,7 +136,7 @@ export const filterConfigBuilder = (
           name: "industryPreference",
           label: "Industry Preference",
           type: "multi-select-input",
-          placeholder: "Type or select from dropdown",
+          placeholder: "Select or add...",
           options: uniqueIndustryPreferences?.map((each) => ({
             value: each.industry_preference,
             label: each.industry_preference,
@@ -147,7 +147,7 @@ export const filterConfigBuilder = (
           name: "workStylePreference",
           label: "Work Style Preference",
           type: "multi-select-input",
-          placeholder: "Type or select from dropdown",
+          placeholder: "Select or add...",
           options: uniqueWorkStylePreferences?.map((each) => ({
             value: each.work_style_preference,
             label: each.work_style_preference,
@@ -158,7 +158,7 @@ export const filterConfigBuilder = (
           name: "skills",
           label: "Skills",
           type: "multi-select-input",
-          placeholder: "Type or select from dropdown",
+          placeholder: "Select or add...",
           options: toOptions(
             mergeOptions(commonSkills, uniqueSkills?.map((each) => each.skill) ?? []),
           ),

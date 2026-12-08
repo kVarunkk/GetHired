@@ -3,6 +3,7 @@ import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { eventCaptureServerException } from "@/helpers/posthog/EventCaptureServerException";
 import { expandLocations } from "./aliases";
 import { translateLocations } from "./translate-locations";
+import { parsePlace } from "./place";
 import { foldName } from "./text";
 
 /** Default distance for "this city and its surroundings" (LM-REQ-011). */
@@ -24,7 +25,15 @@ export type UserPlaces = {
   unresolved: string[];
 };
 
-type CoordRow = { name: string; kind: string; country_code: string; geoname_id: number | null; population: number };
+type CoordRow = {
+  name: string;
+  kind: string;
+  country_code: string;
+  admin1: string | null;
+  geoname_id: number | null;
+  population: number;
+  source: string;
+};
 
 const unique = <T>(values: T[]) => [...new Set(values)];
 
@@ -33,7 +42,9 @@ const COMPARABLE_SIZE = 0.1;
 
 /**
  * What a user's places mean (LM-REQ-010 to 013). Each entry is, in this order:
- * the "Remote" option, a country, a city, or free text for the translator. A
+ * the "Remote" option, a country, a city, or free text for the translator.
+ * Among places of comparable size, one really called that beats one that only
+ * has it as another name (Stanford, not Stanford-le-Hope). A
  * city found in several countries of comparable size takes the one the picker
  * lists it under, then the one of the user's other places, then the largest (a
  * user with US cities who picks London means the one in England).
@@ -55,23 +66,39 @@ export async function expandUserPlaces(places: string[], radiusKm: number = DEFA
 
   // Not in the generated types until the migration is applied and they are regenerated.
   const admin = createServiceRoleClient() as unknown as SupabaseClient;
+  const parsed = new Map(named.map((entry) => [entry, parsePlace(entry)]));
   const groups = new Map<string, Set<string>>();
-  await Promise.all(named.map(async (entry) => groups.set(entry, new Set((await expandLocations([entry])).map(foldName)))));
+  await Promise.all(
+    named.map(async (entry) =>
+      groups.set(entry, new Set((await expandLocations([parsed.get(entry)!.city])).map(foldName))),
+    ),
+  );
+  const statedCountries = [...parsed.values()].flatMap((place) => (place.country ? [place.country] : []));
 
   const { data, error } = await admin
     .from("location_coords")
-    .select("name, kind, country_code, geoname_id, population")
-    .in("name", unique([...groups.values()].flatMap((group) => [...group])));
+    .select("name, kind, country_code, admin1, geoname_id, population, source")
+    .in("name", unique([...[...groups.values()].flatMap((group) => [...group]), ...statedCountries]));
   if (error) throw error;
   const rows = (data ?? []) as CoordRow[];
 
+  const regions = await regionsOf(admin, rows, [...parsed.values()]);
   const cities: { entry: string; candidates: CoordRow[] }[] = [];
   const unknown: string[] = [];
   for (const entry of named) {
+    const place = parsed.get(entry)!;
     const matches = rows.filter((row) => groups.get(entry)!.has(row.name));
     const country = matches.find((row) => row.kind === "country");
-    const candidates = matches.filter((row) => row.kind === "city" && row.geoname_id !== null);
-    if (country) result.countryCodes.push(country.country_code);
+    let candidates = matches.filter((row) => row.kind === "city" && row.geoname_id !== null);
+    if (place.country) {
+      // The entry says which country, and maybe which region, it means.
+      const code = rows.find((row) => row.kind === "country" && row.name === place.country)?.country_code;
+      candidates = candidates.filter((row) => row.country_code === code);
+      const inRegion = candidates.filter((row) => place.region && regions.get(`${code}.${row.admin1}`)?.includes(place.region));
+      if (inRegion.length) candidates = inRegion;
+      if (candidates.length) cities.push({ entry, candidates });
+      else unknown.push(entry);
+    } else if (country) result.countryCodes.push(country.country_code);
     else if (candidates.length) cities.push({ entry, candidates });
     else unknown.push(entry);
   }
@@ -79,7 +106,9 @@ export async function expandUserPlaces(places: string[], radiusKm: number = DEFA
   // Neither the picker nor the user's other places can choose a small namesake.
   for (const city of cities) {
     const largest = Math.max(...city.candidates.map((row) => row.population));
-    city.candidates = city.candidates.filter((row) => row.population >= largest * COMPARABLE_SIZE);
+    const comparable = city.candidates.filter((row) => row.population >= largest * COMPARABLE_SIZE);
+    const ownName = comparable.filter((row) => row.source !== "alias");
+    city.candidates = ownName.length ? ownName : comparable;
   }
 
   const ambiguous = cities.filter((city) => unique(city.candidates.map((row) => row.country_code)).length > 1);
@@ -129,6 +158,23 @@ export async function expandUserPlaces(places: string[], radiusKm: number = DEFA
   result.countryCodes = unique(result.countryCodes).sort();
   result.cityCountryCodes = unique(result.cityCountryCodes).sort();
   return result;
+}
+
+/** The names each region goes by (its name and code), read only when an entry states a region. */
+async function regionsOf(admin: SupabaseClient, rows: CoordRow[], places: { region?: string }[]): Promise<Map<string, string[]>> {
+  if (!places.some((place) => place.region)) return new Map();
+  const { data, error } = await admin
+    .from("location_regions")
+    .select("country_code, admin1, name")
+    .in("country_code", unique(rows.map((row) => row.country_code)))
+    .in("admin1", unique(rows.flatMap((row) => row.admin1 ?? [])));
+  if (error) throw error;
+  return new Map(
+    ((data ?? []) as { country_code: string; admin1: string; name: string }[]).map((region) => [
+      `${region.country_code}.${region.admin1}`,
+      [foldName(region.name), region.admin1.toLowerCase()],
+    ]),
+  );
 }
 
 /** The countries the location picker lists each city under, as ISO codes. Two queries for any number of cities. */

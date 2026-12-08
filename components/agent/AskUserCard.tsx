@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useState } from "react";
+import { usePathname } from "next/navigation";
 import { Check, MessageCircleQuestion } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -64,6 +65,8 @@ function QuestionField({
   disabled: boolean;
 }) {
   const id = useId();
+  // A recruiter's places are a job's or a search's, which are city names.
+  const detailedPlaces = !usePathname()?.startsWith("/company");
   const options = q.options ?? [];
   const labelId = `${id}-question`;
 
@@ -104,6 +107,7 @@ function QuestionField({
       <div className="flex flex-col gap-2">
         {header}
         <LocationSearchSelect
+          detailed={detailedPlaces}
           name="locations"
           ariaLabelledBy={labelId}
           initialLocations={draft.locations}

@@ -19,7 +19,7 @@ import {
 } from "@/helpers/user/onboarding-draft";
 import { COMPANY_SIZES, isSalaryRangeValid, JOB_TYPES } from "@/helpers/user/onboarding-profile";
 import { AgentToolContext, uuidInput, withToolErrors } from "./shared";
-import { phoneCountryInput, phoneInput, salaryCurrencyInput, YEARLY_SALARY } from "./profile";
+import { phoneCountryInput, phoneInput, salaryCurrencyInput, PREFERRED_PLACES, YEARLY_SALARY } from "./profile";
 
 const list = (max: number) =>
   z.array(z.string().trim().min(1).max(60)).min(1).max(max);
@@ -38,7 +38,7 @@ export const onboardingInputFields = z
       .min(0)
       .describe(`Minimum salary. ${YEARLY_SALARY}`),
     maxSalary: z.number().int().min(0).optional().describe(`Maximum salary. ${YEARLY_SALARY}`),
-    preferredLocations: list(10),
+    preferredLocations: z.array(z.string().trim().min(1).max(100)).min(1).max(10).describe(PREFERRED_PLACES),
     experienceYears: z
       .number()
       .int()

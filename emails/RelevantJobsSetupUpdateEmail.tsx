@@ -28,7 +28,7 @@ export const RelevantJobsSetupUpdateEmail = ({
     <BaseEmailLayout previewText="">
       <Heading className="text-2xl font-bold text-gray-800 my-6 ">
         {insufficientCredits
-          ? `Hi, ${userName}, please top up your AI credits to access your AI Smart Search Job Feed!`
+          ? `Hi, ${userName}. Your job matches weren't updated.`
           : noMatches
             ? `Hi, ${userName}. We didn't find jobs that match you yet.`
             : `Hi, ${userName}. Your latest AI Smart Search Job Feed is ready!`}
@@ -36,7 +36,7 @@ export const RelevantJobsSetupUpdateEmail = ({
 
       <Text className="text-base text-gray-700 mb-6 ">
         {insufficientCredits
-          ? `We noticed that you have insufficient AI credits to access your AI Smart Search Job Feed. Please top up your AI credits. In the meantime, you can still explore jobs on our platform without AI personalization.`
+          ? `Refreshing your matches needs more AI credits than you have. Any matches you already have are still there to view, but they may not reflect your latest profile. Top up to refresh them.`
           : readyText}
       </Text>
 

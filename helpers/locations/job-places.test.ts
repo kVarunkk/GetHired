@@ -25,7 +25,7 @@ const reading = (over: Partial<Reading> = {}): Reading => ({
   remoteCountries: [],
   ...over,
 });
-const office = (name: string | null, country: string | null, usState: string | null = null) => ({ city: name, country, usState });
+const office = (name: string | null, country: string | null, region: string | null = null) => ({ city: name, country, region });
 const check = (over: Partial<Reading>, raw = "Remote") => checkReading(raw, reading(over), CITIES, COUNTRIES);
 
 describe("checkReading", () => {
@@ -107,5 +107,34 @@ describe("checkReading with German umlauts", () => {
     const cities = [city("unterfoehring", "DE", 9)];
     const result = checkReading("Remote", reading({ offices: [office("Unterföhring", "DE")] }), cities, new Set(["DE"]));
     expect(result.placeIds).toEqual([9]);
+  });
+});
+
+describe("checkReading with states outside the US", () => {
+  it("matches a state by name where its code is a number", () => {
+    const cities: CityRow[] = [
+      { name: "richmond", country_code: "AU", admin1: "07", population: 28000, geoname_id: 1 },
+      { name: "richmond", country_code: "AU", admin1: "02", population: 5000, geoname_id: 2 },
+    ];
+    const regions = new Map([["AU.07", "Victoria"], ["AU.02", "New South Wales"]]);
+    const placed = (region: string | null) =>
+      checkReading("Richmond", reading({ offices: [office("Richmond", "AU", region)] }), cities, new Set(["AU"]), regions).placeIds;
+
+    expect(placed("New South Wales")).toEqual([2]);
+    expect(placed(null)).toEqual([1]);
+  });
+
+  it("picks no city when the stated state has none of several, but keeps a lone one", () => {
+    const cities: CityRow[] = [
+      { name: "neustadt", country_code: "DE", admin1: "04", population: 90000, geoname_id: 1 },
+      { name: "neustadt", country_code: "DE", admin1: "08", population: 50000, geoname_id: 2 },
+      { name: "noida", country_code: "IN", admin1: "36", population: 600000, geoname_id: 3 },
+    ];
+    const regions = new Map([["DE.02", "Bavaria"], ["IN.07", "Delhi"]]);
+    const check = (city: string, country: string, region: string) =>
+      checkReading(city, reading({ offices: [office(city, country, region)] }), cities, new Set(["DE", "IN"]), regions);
+
+    expect(check("Neustadt", "DE", "Bavaria")).toMatchObject({ placeIds: [], countryCodes: ["DE"] });
+    expect(check("Noida", "IN", "Delhi").placeIds).toEqual([3]);
   });
 });

@@ -6,6 +6,7 @@ import {
   rerankJobsForUser,
   rerankSimilarJobs,
 } from "@/helpers/jobs/rerank-jobs";
+import { FEED_MATCH_COUNT } from "@/helpers/jobs/feed-advice-view";
 
 interface RerankResult {
   initialJobs: AllJobWithRelations[];
@@ -20,7 +21,7 @@ interface RerankResult {
 
 /**
  * Restores the vector order of a relevance search and, on its first page,
- * re-ranks the top 50 with AI (charging the user). Runs in-process with the
+ * re-ranks the top jobs with AI (charging the user): all of a feed's, else 50. Runs in-process with the
  * caller's client, so the agent and MCP need nothing from the request.
  */
 export async function rerankJobsIfApplicable(
@@ -80,9 +81,10 @@ export async function rerankJobsIfApplicable(
   }
 
   try {
-    // only keep top 50 jobs in toRerank (sent to AI for filtering) and the rest in removedJobs (concatenated later).
-    const toRerank = initialJobs.slice(0, 50);
-    removedJobs = initialJobs.slice(50);
+    // The AI filters the first `limit` jobs; any rest are concatenated later, unread.
+    const limit = relevanceSearchType === "job_digest" ? FEED_MATCH_COUNT : 50;
+    const toRerank = initialJobs.slice(0, limit);
+    removedJobs = initialJobs.slice(limit);
     const jobs = toRerank.map(
       (job) =>
         ({

@@ -4,7 +4,7 @@
  * `location_coords` and combines a job's strings. Pure.
  */
 import { z } from "zod";
-import { nameKeys } from "./text";
+import { foldName, nameKeys } from "./text";
 
 export const readingSchema = z.object({
   items: z.array(
@@ -13,7 +13,7 @@ export const readingSchema = z.object({
       offices: z.array(
         z.object({
           city: z.string().nullable().describe("City or town, English name where one exists, keeping any accents and umlauts; null if only a state or country is named"),
-          usState: z.string().nullable().describe("Two-letter US state code, or null"),
+          region: z.string().nullable().describe("The city's state or province, in any country: its full English name (\"CA\" is California, \"NSW\" New South Wales, \"Bayern\" Bavaria), or null if the text does not say"),
           country: z.string().nullable().describe("ISO 3166-1 alpha-2 code, or null if it cannot be told"),
         }),
       ),
@@ -46,7 +46,14 @@ const SAYS_ANYWHERE = /world|global|anywhere|international|weltweit|\bww\b/i;
 const SAYS_REMOTE = /remot|home|distributed|anywhere|telecommut|virtual|wfh|teletrab|t[ée]l[ée]travail|mobil|weit|\bww\b|global|world/i;
 
 /** Keeps only what `location_coords` knows: an unknown city leaves its country, an unknown country nothing. */
-export function checkReading(raw: string, reading: Reading, cities: CityRow[], countries: Set<string>): Translation {
+export function checkReading(
+  raw: string,
+  reading: Reading,
+  cities: CityRow[],
+  countries: Set<string>,
+  /** State and province names by "country.admin1". */
+  regions: Map<string, string> = new Map(),
+): Translation {
   const placeIds: number[] = [];
   const countryCodes: string[] = [];
   for (const office of reading.offices) {
@@ -57,10 +64,25 @@ export function checkReading(raw: string, reading: Reading, cities: CityRow[], c
     if (known) matches = matches.filter((row) => row.country_code === known);
     // Without a country, a name found in several countries says nothing.
     else if (unique(matches.map((row) => row.country_code)).length > 1) matches = [];
-    const inState = matches.filter((row) => row.admin1 === office.usState?.toUpperCase());
-    const city = [...(inState.length ? inState : matches)].sort((a, b) => b.population - a.population)[0];
+    const region = office.region ? foldName(office.region) : "";
+    const inRegion = region
+      ? matches.filter(
+          (row) =>
+            row.admin1?.toLowerCase() === region ||
+            foldName(regions.get(`${row.country_code}.${row.admin1}`) ?? "") === region,
+        )
+      : [];
+    // A real state with none of several same-named cities: don't pick one from another
+    // state. A lone city is kept, since postings name metro areas ("Noida, Delhi").
+    const elsewhere =
+      !!region &&
+      !inRegion.length &&
+      matches.length > 1 &&
+      [...regions].some(([key, name]) => key.startsWith(`${matches[0].country_code}.`) && foldName(name) === region);
+    const candidates = inRegion.length ? inRegion : elsewhere ? [] : matches;
+    const city = [...candidates].sort((a, b) => b.population - a.population)[0];
     if (city) placeIds.push(city.geoname_id!);
-    const code = known ?? city?.country_code;
+    const code = known ?? city?.country_code ?? (elsewhere ? matches[0].country_code : undefined);
     if (code) countryCodes.push(code);
   }
   const remote = reading.remote && SAYS_REMOTE.test(raw);

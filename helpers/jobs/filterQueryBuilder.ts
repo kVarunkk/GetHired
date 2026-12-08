@@ -8,6 +8,7 @@ import {
 import { PostgrestError, SupabaseClient } from "@supabase/supabase-js";
 import { Database } from "@/utils/types/database.types";
 import { expandLocations } from "@/helpers/locations/aliases";
+import { FEED_MATCH_COUNT } from "@/helpers/jobs/feed-advice-view";
 export const allJobsSelectString = `id, created_at, updated_at, job_name, job_type, platform, locations, salary_range, visa_requirement, salary_min, salary_max, salary_currency, company_name, experience, experience_min, experience_max, equity_range, equity_min, equity_max, status, ai_summary, is_platform_job`;
 
 /**
@@ -257,7 +258,11 @@ export const buildQuery = async (
           // the cosine distance between the job and user embedding must be less than 0.35
           match_threshold: 0.35,
           match_count:
-            relevanceSearchType === "job_digest_with_suggestions" ? 50 : 100,
+            relevanceSearchType === "job_digest_with_suggestions"
+              ? 50
+              : relevanceSearchType === "job_digest"
+                ? FEED_MATCH_COUNT
+                : 100,
           // Active jobs of any age. The RPC requires a date, so with no
           // createdAfter it gets the earliest one.
           min_created_at: createdAfter ?? new Date(0).toISOString(),

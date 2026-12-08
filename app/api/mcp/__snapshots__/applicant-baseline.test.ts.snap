@@ -680,7 +680,7 @@ exports[`applicant MCP baseline > tools/list for an applicant 1`] = `
       "readOnlyHint": true,
       "title": "Jobs matched to me",
     },
-    "description": "Find jobs matched to the user's profile and primary resume, best matches first. Needs at least 3 AI credits but does not spend them.",
+    "description": "Find jobs matched to the user's profile and primary resume, best matches first. Free: it reads the saved matches.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -2736,7 +2736,7 @@ exports[`applicant MCP baseline > tools/list for an applicant 1`] = `
         "preferredLocations": {
           "description": "Where the user wants to work, e.g. ['Remote', 'Bengaluru']. City names are saved in their standard spelling. Replaces the saved list.",
           "items": {
-            "maxLength": 60,
+            "maxLength": 100,
             "minLength": 1,
             "type": "string",
           },
@@ -3026,7 +3026,7 @@ exports[`applicant MCP baseline > tools/list for an applicant 1`] = `
         "preferredLocations": {
           "description": "Where the user wants to work, e.g. ['Remote', 'Bengaluru']. City names are saved in their standard spelling.",
           "items": {
-            "maxLength": 60,
+            "maxLength": 100,
             "minLength": 1,
             "type": "string",
           },
@@ -3223,7 +3223,7 @@ exports[`applicant MCP baseline > tools/list for an applicant 1`] = `
         "preferredLocations": {
           "description": "Where the user wants to work, e.g. ['Remote', 'Bengaluru']. City names are saved in their standard spelling.",
           "items": {
-            "maxLength": 60,
+            "maxLength": 100,
             "minLength": 1,
             "type": "string",
           },

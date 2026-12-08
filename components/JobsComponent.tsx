@@ -4,6 +4,7 @@ import {
   AllJobWithRelations,
   AllProfileWithRelations,
   JobUrlPatch,
+  TAICredits,
   TCompanyInfo,
 } from "@/utils/types";
 import Link from "next/link";
@@ -21,7 +22,6 @@ import ScrollToTopButton from "./ScrollToTopButton";
 import SortingComponent from "./SortingComponent";
 import { useProgress } from "react-transition-progress";
 import CompanyItem from "./CompanyItem";
-import InfoTooltip from "./InfoTooltip";
 import {
   copyToClipboard,
   fetcher,
@@ -39,6 +39,8 @@ import type { SuggestedTier } from "@/helpers/billing/errors";
 import { useInfiniteScroll } from "@/hooks/useInfiniteScroll";
 import { useRelevantJobPoller } from "@/hooks/useRelevantJobPoller";
 import ProfileCompletionBanner from "./ProfileCompletionBanner";
+import RefreshMatchesButton from "./RefreshMatchesButton";
+import ImproveMatchesBanner from "./ImproveMatchesBanner";
 import FeedSuggestionsCard from "./FeedSuggestionsCard";
 import type { FeedAdvice } from "@/helpers/jobs/feed-advice-view";
 import JobAlertSlot, {
@@ -68,6 +70,7 @@ export default function JobsComponent({
   upgradePlan = null,
   jobAlert = null,
   feedAdvice = null,
+  freeSearch = false,
 }: {
   initialJobs:
     AllJobWithRelations[] | AllProfileWithRelations[] | TCompanyInfo[];
@@ -91,6 +94,8 @@ export default function JobsComponent({
   jobAlert?: JobAlertFeedProps | null;
   /** AI Smart Search feed: what would find more jobs, when it holds few. */
   feedAdvice?: FeedAdvice | null;
+  /** A free AI Smart Search is waiting to be used. */
+  freeSearch?: boolean;
 }) {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -118,6 +123,8 @@ export default function JobsComponent({
   );
 
   const hasCredits = (currentUserData?.profile?.ai_credits ?? 0) > 0;
+  // Unknown while the profile loads, so no warning then.
+  const lacksSearchCredits = (currentUserData?.profile?.ai_credits ?? Infinity) < TAICredits.AI_SMART_SEARCH;
 
   const { data, isLoading } = useSWR(
     jobPostingId ? `${JOB_POSTING_API_KEY}?jobId=${jobPostingId}` : null,
@@ -171,6 +178,9 @@ export default function JobsComponent({
   const isFailed = feedView === "failed";
   const isPending = feedView === "pending";
   const showAdvice = !!feedAdvice && isSuitable && !isSimilarSearch && isGenerated;
+  // The user's own finished AI feed: where a refresh is offered.
+  const isOwnFeed = isSuitable && !isSimilarSearch && isGenerated && !isRelevantProfileSearch && !isCompanyUser;
+  const credits: number | undefined = currentUserData?.profile?.ai_credits;
   // With only the AI sort on, an empty list means no matches, not a strict filter.
   const isEmptyFeed = showAdvice && Array.from(searchParams.keys()).every((key) => key === "sortBy");
 
@@ -454,23 +464,6 @@ export default function JobsComponent({
                 </Link>
               )}
             </p>
-            {current_page === "jobs" && isSuitable && !isSimilarSearch ? (
-              <InfoTooltip
-                content={
-                  <p>
-                    Primary Resume is used to find jobs relevant to you.{" "}
-                    <Link
-                      href={"/resume"}
-                      className="font-medium underline underline-offset-4"
-                    >
-                      Change Primary Resume
-                    </Link>
-                  </p>
-                }
-              />
-            ) : (
-              ""
-            )}
           </div>
         </div>
 
@@ -568,13 +561,34 @@ export default function JobsComponent({
             onboardingComplete={isOnboardingComplete}
           />
 
+          {isOwnFeed && !error && credits !== undefined && (freeSearch || !lacksSearchCredits) && (
+            <RefreshMatchesButton
+              credits={credits}
+              free={freeSearch}
+              loading={aiGenBtnLoading}
+              onConfirm={() => generateAIFeed("job")}
+            />
+          )}
+
           {user && !isCompanyUser && current_page === "jobs" && (
             <JobsPageDropdown user={user} />
           )}
         </div>
       </div>
 
-      {showAdvice && !error && <FeedSuggestionsCard advice={feedAdvice} />}
+      {isOwnFeed && !error && <ImproveMatchesBanner free={freeSearch} />}
+
+      {isOwnFeed && lacksSearchCredits && !freeSearch && !error && (
+        <p role="status" className="rounded-xl border bg-muted px-4 py-3 text-sm text-muted-foreground">
+          Refreshing your matches needs {TAICredits.AI_SMART_SEARCH} AI credits, so these may not reflect your latest
+          profile changes.{" "}
+          <Link href="/dashboard/buy-credits" className="font-medium text-foreground underline">
+            Top up
+          </Link>
+        </p>
+      )}
+
+      {showAdvice && !error && <FeedSuggestionsCard advice={feedAdvice} lacksCredits={lacksSearchCredits} />}
 
       {error ? (
         <div className="flex flex-col items-center justify-center my-20 gap-5">

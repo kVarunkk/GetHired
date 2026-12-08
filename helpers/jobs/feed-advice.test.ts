@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { suggestFeedChanges } from "@/helpers/jobs/feed-suggestions";
 import { refreshProfileAfterChange } from "@/helpers/user/queue-profile-refresh";
-import { applyFeedSuggestion, loadFeedAdvice, saveFeedAdvice } from "./feed-advice";
+import { applyFeedChanges, loadFeedAdvice, saveFeedAdvice } from "./feed-advice";
 
 vi.mock("@/lib/supabase/service-role", () => ({ createServiceRoleClient: vi.fn() }));
 vi.mock("@/helpers/posthog/report-error", () => ({ reportError: vi.fn() }));
@@ -69,27 +69,37 @@ describe("loadFeedAdvice", () => {
   });
 });
 
-describe("applyFeedSuggestion", () => {
-  it("adds the stored change, grants the free rebuild, then queues it", async () => {
-    const db = client({ suggestions: [INTERN] });
-    const user = client({ job_type: ["Fulltime"] });
+describe("applyFeedChanges", () => {
+  const SKILLS = { kind: "skills" };
+  const PROFILE = { desired_roles: ["Annotator"], job_type: ["Fulltime"], top_skills: ["React"], preferred_locations: ["Remote"] };
+  const setup = (suggestions: object[]) => {
+    const db = client({ suggestions });
+    const user = client(PROFILE);
     vi.mocked(createServiceRoleClient).mockReturnValue(db as never);
+    return { db, user };
+  };
 
-    const result = await applyFeedSuggestion(user, "u1", { kind: "job_type", value: "Intern" });
+  it("adds the stored changes, grants the free rebuild, then queues one", async () => {
+    const { db, user } = setup([INTERN, SKILLS]);
+
+    const result = await applyFeedChanges(user, "u1", { picks: [{ kind: "job_type", value: "Intern" }], skills: ["React", "CSS"] });
 
     expect(result).toEqual({ ok: true, free: true, refresh: "queued" });
-    expect(user.writes).toEqual([{ job_type: ["Fulltime", "Intern"] }]);
+    expect(user.writes).toEqual([{ job_type: ["Fulltime", "Intern"], top_skills: ["React", "CSS"] }]);
     expect(db.writes).toEqual([{ suggestions: [] }]);
     expect(db.rpc).toHaveBeenCalledWith("grant_free_rebuild", { p_user_id: "u1" });
+    expect(refreshProfileAfterChange).toHaveBeenCalledTimes(1);
     expect(db.rpc.mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(refreshProfileAfterChange).mock.invocationCallOrder[0]);
   });
 
-  it("refuses a change we didn't suggest, so nothing is free for it", async () => {
-    const db = client({ suggestions: [INTERN] });
-    const user = client({ desired_roles: [] });
-    vi.mocked(createServiceRoleClient).mockReturnValue(db as never);
+  it.each([
+    ["a role we didn't suggest", { picks: [{ kind: "role", value: "Anything" }] }],
+    ["locations we didn't ask for", { picks: [], locations: ["Pune"] }],
+    ["a list that adds nothing", { picks: [], skills: ["react"] }],
+  ])("refuses %s, so nothing is free for it", async (_name, changes) => {
+    const { db, user } = setup([INTERN, SKILLS]);
 
-    const result = await applyFeedSuggestion(user, "u1", { kind: "role", value: "Anything" });
+    const result = await applyFeedChanges(user, "u1", changes);
 
     expect(result.ok).toBe(false);
     expect(user.writes).toEqual([]);

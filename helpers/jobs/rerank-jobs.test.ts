@@ -95,11 +95,34 @@ describe("rerankJobsForUser", () => {
     supabase.queue("all_jobs", { data: [], error: null });
     supabase.queue("user_info", { data: PROFILE, error: null });
     supabase.queueRpc("claim_free_search", { data: free, error: null });
-    vi.mocked(rerankWithJev).mockResolvedValue({ reranked_job_ids: [], filtered_out_ids: [] });
+    vi.mocked(rerankWithJev).mockResolvedValue({ reranked_job_ids: ["j1"], filtered_out_ids: [] });
+    vi.mocked(generateText).mockResolvedValue({ output: { reranked_jobs: [] } } as never);
 
     await rerankJobsForUser(supabase.client, { userId: "u1", jobs: JOBS, type });
 
     expect(deductUserCreditsHelper).toHaveBeenCalledTimes(charges);
+  });
+
+  it("charges nothing and keeps the free search when no job is kept", async () => {
+    supabase.queue("all_jobs", { data: [], error: null });
+    supabase.queue("user_info", { data: PROFILE, error: null });
+    vi.mocked(rerankWithJev).mockResolvedValue({ reranked_job_ids: [], filtered_out_ids: ["j1", "j2"] });
+
+    await rerankJobsForUser(supabase.client, { userId: "u1", jobs: JOBS, type: "job_digest" });
+
+    expect(deductUserCreditsHelper).not.toHaveBeenCalled();
+    expect(supabase.callsFor("claim_free_search")).toHaveLength(0);
+  });
+
+  it("charges for a second empty feed within a day", async () => {
+    supabase.queue("all_jobs", { data: [], error: null });
+    supabase.queue("user_info", { data: PROFILE, error: null });
+    supabase.queue("feed_advice", { data: { match_count: 0, updated_at: new Date().toISOString() }, error: null });
+    vi.mocked(rerankWithJev).mockResolvedValue({ reranked_job_ids: [], filtered_out_ids: ["j1", "j2"] });
+
+    await rerankJobsForUser(supabase.client, { userId: "u1", jobs: JOBS, type: "job_digest" });
+
+    expect(deductUserCreditsHelper).toHaveBeenCalledOnce();
   });
 
   it("adds reasons for the top jobs on a digest with suggestions", async () => {

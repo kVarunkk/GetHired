@@ -59,6 +59,7 @@ export function PreferencesStep({
         </FieldLabel>
         <div className="mt-2">
           <LocationSearchSelect
+            detailed
             id="preferred_locations"
             name="preferred_locations"
             initialLocations={values.preferred_locations}
@@ -168,7 +169,6 @@ export function PreferencesStep({
                   <MultiKeywordSelectInput
                     name={field}
                     label={label}
-                    placeholder="Type or select from dropdown"
                     initialKeywords={values[field]}
                     onChange={(_, next) => onChange({ [field]: next })}
                     availableItems={items}

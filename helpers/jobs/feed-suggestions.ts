@@ -5,6 +5,7 @@ import { z } from "zod";
 import { reportError } from "@/helpers/posthog/report-error";
 import { expandUserPlaces } from "@/helpers/locations/nearby";
 import { FEED_EXPERIENCE_YEARS, OPEN_APPLICATION } from "@/helpers/jobs/location-feed";
+import { FEED_MATCH_COUNT } from "@/helpers/jobs/feed-advice-view";
 import { jobsTheRerankKeeps, loadCandidate } from "@/helpers/jobs/rerank-jobs";
 import type { AllJobWithRelations } from "@/utils/types";
 import {
@@ -36,7 +37,6 @@ export type FeedSuggestion =
   | { kind: "job_type"; value: (typeof JOB_TYPES)[number]; jobIds: string[] }
   | { kind: "role"; value: string; jobIds: string[] }
   | { kind: "add_places" }
-  | { kind: "resume" }
   | { kind: "skills" };
 
 type Profile = EmbeddedProfile & { embedding_new: string | null };
@@ -86,7 +86,7 @@ export async function suggestFeedChanges(supabase: SupabaseClient, userId: strin
     const { data, error: searchError } = await supabase.rpc("match_jobs_by_places_indexed", {
       p_embedding: embedding,
       p_match_threshold: 0.35,
-      p_match_count: 100,
+      p_match_count: FEED_MATCH_COUNT,
       p_min_created_at: new Date(0).toISOString(),
       p_place_ids: [],
       p_country_codes: countries,
@@ -158,7 +158,6 @@ export async function suggestFeedChanges(supabase: SupabaseClient, userId: strin
 
   // Only remote work was searched; on-site jobs need a place.
   if (countries.length === 0) suggestions.push({ kind: "add_places" });
-  if (!resume) suggestions.push({ kind: "resume" });
   if ((profile.top_skills?.length ?? 0) < FEW_SKILLS) suggestions.push({ kind: "skills" });
   return suggestions;
 }

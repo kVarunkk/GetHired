@@ -10,6 +10,9 @@ import {
 } from "@/utils/types";
 import { deductUserCreditsHelper } from "@/helpers/ai/deduct-user-credits";
 import { claimFreeSearch } from "@/helpers/ai/free-search";
+import { NEAR_MISS_SCORE } from "@/helpers/jobs/feed-advice-view";
+import { locationMatchingEnabled, OPEN_APPLICATION } from "@/helpers/jobs/location-feed";
+import { reportError } from "@/helpers/posthog/report-error";
 import { rerankWithJev } from "@/utils/rerank-jev";
 import { extractSectionText } from "@/utils/extract-resume-content";
 import { salaryText, skillsOf } from "@/utils/rerank-candidate";
@@ -23,6 +26,21 @@ export type JobRerankResult = {
   /** The AI's score by job id, rejected jobs included. */
   jobScores?: Record<string, number>;
 };
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** Whether the user's last feed came out empty less than a day ago. */
+async function hadEmptyFeedToday(supabase: unknown, userId: string) {
+  // Not in the generated types until they are regenerated.
+  const { data, error } = await (supabase as SupabaseClient)
+    .from("feed_advice")
+    .select("match_count, updated_at")
+    .eq("user_id", userId)
+    .maybeSingle();
+  if (error) reportError("[rerank] couldn't check the last feed", error);
+  const last = data as { match_count: number; updated_at: string } | null;
+  return last?.match_count === 0 && Date.now() - new Date(last.updated_at).getTime() < DAY_MS;
+}
 
 /** The jobs' full descriptions replace whatever the caller sent. */
 async function withDescriptions(
@@ -220,8 +238,19 @@ export async function rerankJobsForUser(
     finalRerankedJobs = reasonResult.reranked_jobs;
   }
 
-  // The first job feed after onboarding is free.
-  if (!(type === "job_digest" && (await claimFreeSearch(supabase, userId)))) {
+  // A search that leaves the feed empty costs nothing, and leaves a free search
+  // unused. Only once a day for the feed, or it could be rebuilt for nothing
+  // over and over. A short feed gets near misses back (searchJobs), so it isn't
+  // empty. The first job feed after onboarding is free.
+  const rejected = new Set(object.filtered_out_ids);
+  const showsJobs =
+    (object.reranked_job_ids ?? []).some((id) => !rejected.has(id)) ||
+    (locationMatchingEnabled() &&
+      enrichedJobs.some(
+        (job) => (object.jobScores?.[job.id] ?? 0) >= NEAR_MISS_SCORE && !OPEN_APPLICATION.test(job.job_name ?? ""),
+      ));
+  const freeAsEmpty = !showsJobs && !(type === "job_digest" && (await hadEmptyFeedToday(supabase, userId)));
+  if (!freeAsEmpty && !(type === "job_digest" && (await claimFreeSearch(supabase, userId)))) {
     await deductUserCreditsHelper(
       supabase,
       userId,

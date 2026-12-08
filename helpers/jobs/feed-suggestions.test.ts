@@ -106,7 +106,7 @@ describe("suggestFeedChanges", () => {
 
     const suggestions = await suggestFeedChanges(supabase, "u1");
 
-    expect(suggestions.map((s) => s.kind)).toEqual(["job_type", "add_places", "resume", "skills"]);
+    expect(suggestions.map((s) => s.kind)).toEqual(["job_type", "add_places", "skills"]);
     expect(suggestions[0]).toMatchObject({ value: "Fulltime" });
   });
 

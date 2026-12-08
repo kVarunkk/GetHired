@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildCoordRows, parseCities, parseCountryInfo, type GeoCity } from "./location-coords-lib";
+import { buildCoordRows, buildRegionRows, parseCities, parseCountryInfo, parseRegions, type GeoCity } from "./location-coords-lib";
 
 const city = (over: Partial<GeoCity> & { name: string; cc: string; pop: number }): GeoCity => ({
   geonameId: Math.floor(Math.random() * 1e6), alternates: [], lat: 1, lng: 2, admin1: null, ...over,
@@ -18,6 +18,21 @@ describe("parseCountryInfo", () => {
   it("skips comments and reads code and name", () => {
     const text = "#header\nIN\tIND\t356\tIN\tIndia\tNew Delhi\n";
     expect(parseCountryInfo(text)).toEqual([{ code: "IN", name: "India" }]);
+  });
+});
+
+describe("regions", () => {
+  it("reads the region names", () => {
+    expect(parseRegions("US.ME\tMaine\tMaine\t4971068\n")).toEqual([{ country_code: "US", admin1: "ME", name: "Maine" }]);
+  });
+
+  it("adds the same-named city of every other region, once", () => {
+    const cities = [
+      city({ name: "Portland", cc: "US", pop: 650000, admin1: "OR" }),
+      city({ name: "Portland", cc: "US", pop: 66000, admin1: "ME" }),
+      city({ name: "Portland", cc: "US", pop: 1000, admin1: "ME" }),
+    ];
+    expect(buildRegionRows(cities, buildCoordRows(cities, []))).toMatchObject([{ admin1: "ME", population: 66000 }]);
   });
 });
 

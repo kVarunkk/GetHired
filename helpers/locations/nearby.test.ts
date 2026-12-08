@@ -70,6 +70,30 @@ describe("expandUserPlaces", () => {
     expect(origins()).toEqual([1, 2]);
   });
 
+  it("takes a place really called that over a bigger one with it as another name", async () => {
+    coords(
+      { ...city("stanford", "GB", 1, 29500), source: "alias" },
+      { ...city("stanford", "US", 2, 13800), source: "geonames" },
+    );
+    service.queue("flat_locations", { data: [], error: null });
+    near([2, 0]);
+    await expandUserPlaces(["Stanford"]);
+    expect(origins()).toEqual([2]);
+  });
+
+  it("takes the country and region the entry states", async () => {
+    coords(
+      { ...city("portland", "US", 1, 650000), admin1: "OR" },
+      { ...city("portland", "US", 2, 66000), admin1: "ME" },
+      city("portland", "AU", 3, 900000),
+      country("united states", "US"),
+    );
+    service.queue("location_regions", { data: [{ country_code: "US", admin1: "ME", name: "Maine" }], error: null });
+    near([2, 0]);
+    await expandUserPlaces(["Portland, Maine, United States"]);
+    expect(origins()).toEqual([2]);
+  });
+
   it("looks up several ambiguous cities in one query each", async () => {
     coords(city("hyderabad", "IN", 1, 7000), city("hyderabad", "PK", 2, 1900), city("cambridge", "US", 3, 100), city("cambridge", "GB", 4, 140));
     service.queue("flat_locations", {

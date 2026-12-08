@@ -526,7 +526,7 @@ export function createJobTools(ctx: AgentToolContext) {
 
     findRelevantJobs: tool({
       description:
-        "Find jobs matched to the user's profile and primary resume, best matches first. Needs at least 3 AI credits but does not spend them.",
+        "Find jobs matched to the user's profile and primary resume, best matches first. Free: it reads the saved matches.",
       inputSchema: z.object({
         filters: jobFiltersInput
           .optional()

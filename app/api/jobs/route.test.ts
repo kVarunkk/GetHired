@@ -250,20 +250,16 @@ describe("GET /api/jobs: relevance search", () => {
     );
   });
 
-  it("returns 402 when a standard relevance search lacks credits", async () => {
+  it("shows the saved feed to a user without credits", async () => {
     await setRequestUser(mockUser({ id: "u1" }));
     supabase.queue("user_info", {
-      data: { embedding_new: "[0.1]", ai_credits: 2 },
+      data: { embedding_new: "[0.1]", ai_credits: 0 },
       error: null,
     });
 
-    const res = await get({ sortBy: "relevance" });
+    await get({ sortBy: "relevance" });
 
-    expect(res.status).toBe(402);
-    expect(await res.json()).toEqual({
-      error: "Insufficient AI credits. Please navigate to dashboard to top up.",
-    });
-    expect(buildQuery).not.toHaveBeenCalled();
+    expect(buildQuery).toHaveBeenCalled();
   });
 
   it("returns 401 for a relevance search without a user", async () => {
@@ -428,7 +424,7 @@ describe("GET /api/jobs: location-aware digest", () => {
     vi.stubEnv("LOCATION_MATCHING_ENABLED", "true");
     const res = await digest();
 
-    expect(matchJobsByLocation).toHaveBeenCalledWith(supabase.client, ["Seattle"], expect.objectContaining({ embedding: "[0.3]", matchCount: 100 }));
+    expect(matchJobsByLocation).toHaveBeenCalledWith(supabase.client, ["Seattle"], expect.objectContaining({ embedding: "[0.3]", matchCount: 70 }));
     expect(buildQuery).toHaveBeenCalledWith(supabase.client, null, expect.objectContaining({ presetMatchedJobIds: ["j9", "j8"] }));
     expect(applyLocationTiers).toHaveBeenCalledWith(supabase.client, RERANKED, MATCH.context, { checkedCount: undefined, scores: undefined });
     expect(await res.json()).toMatchObject({

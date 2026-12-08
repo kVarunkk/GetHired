@@ -1,6 +1,8 @@
+import { biggestPlaces, searchPlaces } from "@/helpers/locations/search-places";
 import { reportError } from "@/helpers/posthog/report-error";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { DEFAULT_CITIES } from "@/utils/utils";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { unstable_cache } from "next/cache";
 import { NextRequest, NextResponse } from "next/server";
 
@@ -39,10 +41,39 @@ const getCachedLocations = (search: string) =>
     { revalidate: 3600, tags: ["locations"] },
   )(search);
 
+// `detailed`: cities as "City, State, Country", for the places a user wants to work in.
+const getCachedPlaces = (term: string, qualifiers: string) =>
+  unstable_cache(
+    () => searchPlaces(createServiceRoleClient() as unknown as SupabaseClient, term, qualifiers),
+    ["place-search", term, qualifiers],
+    { revalidate: 3600, tags: ["locations"] },
+  )();
+
+const getDefaultPlaces = unstable_cache(
+  () =>
+    biggestPlaces(
+      createServiceRoleClient() as unknown as SupabaseClient,
+      DEFAULT_CITIES.map((each) => each.location).filter((name) => name !== "Remote"),
+    ),
+  ["place-defaults"],
+  { revalidate: 86400, tags: ["locations"] },
+);
+
+const respond = (names: string[]) =>
+  NextResponse.json({ data: names.map((location) => ({ location })) }, { headers: CACHE_HEADERS });
+
 export async function GET(request: NextRequest) {
   try {
     const searchParams = request.nextUrl.searchParams;
     const query = searchParams.get("query")?.trim() || "";
+
+    if (searchParams.get("detailed")) {
+      if (!query) return respond(["Remote", ...(await getDefaultPlaces())]);
+      const [city, ...rest] = query.split(",");
+      const term = toSearchTerm(city);
+      if (!term) return respond([]);
+      return respond(await getCachedPlaces(term, toSearchTerm(rest.join(" "))));
+    }
 
     if (!query) {
       return NextResponse.json({ data: DEFAULT_CITIES }, { headers: CACHE_HEADERS });

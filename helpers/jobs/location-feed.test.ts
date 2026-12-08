@@ -50,10 +50,10 @@ describe("matchJobsByLocation", () => {
     expect(call(0)).toMatchObject({ p_place_ids: [1, 2], p_remote_country_codes: ["US"], p_include_unstated_remote: false, p_any_remote: false });
   });
 
-  it("limits experience to 2 years either side of the user's", async () => {
+  it("limits experience to 1 year either side of the user's", async () => {
     service.queueRpc("match_jobs_by_places_indexed", { data: ids(40), error: null });
     await matchJobsByLocation(service.client as never, ["Seattle"], { embedding: "[1]", years: 5 });
-    expect(call(0)).toMatchObject({ p_max_years: 7, p_min_years: 3 });
+    expect(call(0)).toMatchObject({ p_max_years: 6, p_min_years: 4 });
   });
 
   it("does not filter experience when the user has not said", async () => {
@@ -68,8 +68,8 @@ describe("matchJobsByLocation", () => {
     const result = await matchJobsByLocation(service.client as never, ["Seattle"], { embedding: "[1]" });
     expect(result?.scope).toBe("radius_80");
     expect(result?.ids).toHaveLength(44);
-    expect(call(0)).toMatchObject({ p_match_threshold: 0.35, p_match_count: 100 });
-    expect(call(1)).toMatchObject({ p_match_threshold: 0.45, p_match_count: 50, p_place_ids: [1, 2] });
+    expect(call(0)).toMatchObject({ p_match_threshold: 0.35, p_match_count: 70 });
+    expect(call(1)).toMatchObject({ p_match_threshold: 0.45, p_match_count: 70, p_place_ids: [1, 2] });
   });
 
   it("widens to 250 km, then to the country, then adds remote jobs with no country", async () => {

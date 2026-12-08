@@ -24,7 +24,7 @@ export const hasEnvVars =
   process.env.NEXT_PUBLIC_SUPABASE_URL &&
   process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
-export { commonJobTitles, commonSkills } from "./profile-options";
+export { commonJobTitles, commonSkills, MAX_PROFILE_SKILLS } from "./profile-options";
 
 export const commonIndustries = [
   "Technology",

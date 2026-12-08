@@ -44,7 +44,6 @@ export const Step4VisaWorkStyle: React.FC<StepProps> = ({
       <div className="mt-2">
         <MultiKeywordSelectInput
           name="industry_preferences"
-          placeholder="Type or select from dropdown"
           initialKeywords={formData.industry_preferences ?? []}
           onChange={(name, keywords) =>
             setFormData((prev) => ({ ...prev, [name]: keywords }))
@@ -71,7 +70,6 @@ export const Step4VisaWorkStyle: React.FC<StepProps> = ({
       <div className="mt-2">
         <MultiKeywordSelectInput
           name="work_style_preferences"
-          placeholder="Type or select from dropdown"
           initialKeywords={formData.work_style_preferences ?? []}
           onChange={(name, keywords) =>
             setFormData((prev) => ({ ...prev, [name]: keywords }))

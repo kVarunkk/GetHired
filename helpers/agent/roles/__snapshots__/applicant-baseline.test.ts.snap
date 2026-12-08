@@ -669,8 +669,9 @@ No saved memories.",
             "type": "string",
           },
           "preferredLocations": {
+            "description": "Cities as "City, State, Country" ("Portland, Maine, United States") when the user said or picked which one; keep a picked value exactly. If a city name fits several places and they did not say which, ask with a locations question. Countries and "Remote" are plain names.",
             "items": {
-              "maxLength": 60,
+              "maxLength": 100,
               "minLength": 1,
               "type": "string",
             },
@@ -1041,7 +1042,7 @@ No saved memories.",
       },
     },
     "findRelevantJobs": {
-      "description": "Find jobs matched to the user's profile and primary resume, best matches first. Needs at least 3 AI credits but does not spend them.",
+      "description": "Find jobs matched to the user's profile and primary resume, best matches first. Free: it reads the saved matches.",
       "input": {
         "$schema": "http://json-schema.org/draft-07/schema#",
         "additionalProperties": false,
@@ -1738,8 +1739,9 @@ No saved memories.",
             "type": "string",
           },
           "preferredLocations": {
+            "description": "Cities as "City, State, Country" ("Portland, Maine, United States") when the user said or picked which one; keep a picked value exactly. If a city name fits several places and they did not say which, ask with a locations question. Countries and "Remote" are plain names.",
             "items": {
-              "maxLength": 60,
+              "maxLength": 100,
               "minLength": 1,
               "type": "string",
             },
@@ -2140,8 +2142,9 @@ No saved memories.",
             "type": "string",
           },
           "preferredLocations": {
+            "description": "Cities as "City, State, Country" ("Portland, Maine, United States") when the user said or picked which one; keep a picked value exactly. If a city name fits several places and they did not say which, ask with a locations question. Countries and "Remote" are plain names.",
             "items": {
-              "maxLength": 60,
+              "maxLength": 100,
               "minLength": 1,
               "type": "string",
             },

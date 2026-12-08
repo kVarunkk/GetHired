@@ -18,6 +18,9 @@ export const salaryCurrencyInput = currencyCodeSchema.describe(
 );
 
 /** Salaries are stored per year; the system prompt says how to convert. */
+export const PREFERRED_PLACES =
+  'Cities as "City, State, Country" ("Portland, Maine, United States") when the user said or picked which one; keep a picked value exactly. If a city name fits several places and they did not say which, ask with a locations question. Countries and "Remote" are plain names.';
+
 export const YEARLY_SALARY =
   "Yearly salary as a plain integer. Convert a monthly or hourly amount to yearly first.";
 
@@ -38,7 +41,7 @@ const keywordList = (max: number) => z.array(z.string().min(1).max(60)).min(1).m
 const preferencesInput = z
   .object({
     desiredRoles: keywordList(10).optional(),
-    preferredLocations: keywordList(10).optional(),
+    preferredLocations: z.array(z.string().trim().min(1).max(100)).min(1).max(10).optional().describe(PREFERRED_PLACES),
     minSalary: z.number().int().min(0).optional().describe(YEARLY_SALARY),
     maxSalary: z.number().int().min(0).optional().describe(YEARLY_SALARY),
     salaryCurrency: salaryCurrencyInput.optional(),

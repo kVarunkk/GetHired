@@ -64,6 +64,35 @@ export function parseCities(text: string): GeoCity[] {
   return out;
 }
 
+/** `admin1CodesASCII.txt`: the name of each state or province code. */
+export function parseRegions(text: string): { country_code: string; admin1: string; name: string }[] {
+  return text.split("\n").flatMap((line) => {
+    const [code, name] = line.split("\t");
+    const [country_code, admin1] = (code ?? "").split(".");
+    return country_code && admin1 && name ? [{ country_code, admin1, name }] : [];
+  });
+}
+
+/**
+ * The cities `buildCoordRows` leaves out: for a real city name, the largest one
+ * in every other region of the country (Portland, Maine beside Portland, Oregon).
+ */
+export function buildRegionRows(cities: GeoCity[], rows: CoordRow[]): CoordRow[] {
+  const main = new Map(rows.filter((row) => row.kind === "city").map((row) => [`${row.name}\u0000${row.country_code}`, row]));
+  const extra = new Map<string, CoordRow>();
+  for (const city of [...cities].sort((a, b) => b.pop - a.pop)) {
+    const name = foldName(city.name);
+    const largest = main.get(`${name}\u0000${city.cc}`);
+    const key = `${name}\u0000${city.cc}\u0000${city.admin1}`;
+    if (!city.admin1 || !largest || largest.admin1 === city.admin1 || extra.has(key)) continue;
+    extra.set(key, {
+      name, country_code: city.cc, kind: "city", lat: city.lat, lng: city.lng,
+      admin1: city.admin1, population: city.pop, geoname_id: city.geonameId, source: "geonames", needs_review: false,
+    });
+  }
+  return [...extra.values()];
+}
+
 /**
  * Builds the rows. One row per (name, country): the largest city wins when two
  * cities of a country share a name, and the row is marked `needs_review`, as is

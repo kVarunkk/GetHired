@@ -1,4 +1,4 @@
-import { useEffect, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { mutate } from "swr";
@@ -17,10 +17,9 @@ interface PollerOptions {
 }
 
 /**
- * Polls the `user_info.is_relevant_jobs_generated` flag until it becomes true.
- * when that happens it deducts a credit, invalidates caches and refreshes the
- * router.  The caller is responsible for tracking the `isGenerated` value; the
- * hook only performs the side effects.
+ * Polls the run's status until it is completed or failed. It then refreshes the
+ * server data, and only after that arrives refetches the status, so the loader
+ * never gives way to the older list.
  */
 export function useRelevantJobPoller({
   loading,
@@ -35,6 +34,14 @@ export function useRelevantJobPoller({
 }: PollerOptions) {
   const router = useRouter();
   const [isRefreshing, startTransition] = useTransition();
+  // The SWR key to refetch once the refreshed page is on screen.
+  const [refreshedKey, setRefreshedKey] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!refreshedKey) return;
+    setRefreshedKey(null);
+    mutate(refreshedKey);
+  }, [refreshedKey]);
 
   useEffect(() => {
     if (
@@ -88,13 +95,14 @@ export function useRelevantJobPoller({
       }
 
       if (completed) {
-        await mutate(
-          isRelevantProfileSearch
-            ? `${JOB_POSTING_API_KEY}?jobId=${jobPostingId}`
-            : PROFILE_API_KEY,
-        );
+        // One transition, so the key is set in the same commit as the new data.
         startTransition(() => {
           router.refresh();
+          setRefreshedKey(
+            isRelevantProfileSearch
+              ? `${JOB_POSTING_API_KEY}?jobId=${jobPostingId}`
+              : PROFILE_API_KEY,
+          );
         });
       } else {
         timeoutId = setTimeout(checkFlag, 1000);

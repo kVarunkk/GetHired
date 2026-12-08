@@ -1,3 +1,4 @@
+import { parsePlace } from "@/helpers/locations/place";
 import { reportError } from "@/helpers/posthog/report-error";
 import { createClient } from "@/lib/supabase/server";
 import { PostgrestError } from "@supabase/supabase-js";
@@ -32,7 +33,10 @@ export async function GET() {
     const uniqueWorkStylePreferences =
       filterData?.uniqueWorkStylePreferences || [];
     const uniqueSkills = filterData?.uniqueSkills || [];
-    const uniqueLocations = filterData?.uniqueLocations || [];
+    // The filter matches city names, so a saved "City, State, Country" lists as its city.
+    const uniqueLocations = [
+      ...new Set((filterData?.uniqueLocations || []).map(({ location }) => parsePlace(location).city).filter(Boolean)),
+    ].map((location) => ({ location }));
     return NextResponse.json(
       {
         uniqueJobRoles,

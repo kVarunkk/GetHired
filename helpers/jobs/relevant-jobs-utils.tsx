@@ -47,8 +47,9 @@ export const sendEmailForRelevantJobsStatusUpdate = async (
 
     sendEmail({
       toEmail: email,
-      subject:
-        feed?.matchCount === 0 && !insufficientCredits
+      subject: insufficientCredits
+        ? `Your job matches weren't updated`
+        : feed?.matchCount === 0
           ? `Your AI Smart Search: no matching jobs yet`
           : `Important: Your AI Smart Search Job Feed is ready!`,
       htmlContent: emailHtml,

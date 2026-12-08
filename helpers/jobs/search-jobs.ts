@@ -1,4 +1,4 @@
-import { THIN_FEED_JOBS } from "@/helpers/jobs/feed-advice-view";
+import { FEED_MATCH_COUNT, NEAR_MISS_SCORE, THIN_FEED_JOBS } from "@/helpers/jobs/feed-advice-view";
 import { SupabaseClient } from "@supabase/supabase-js";
 import { parseCurrencyCode, toIsoCurrency } from "@/helpers/currency/currencies";
 import { buildQuery } from "@/helpers/jobs/filterQueryBuilder";
@@ -64,8 +64,6 @@ export type FeedJob = AllJobWithRelations & {
 
 /** A location feed the rerank leaves shorter than this gets near-misses back. */
 const MIN_FEED_JOBS = THIN_FEED_JOBS;
-/** The least a rejected job's AI score (0 to about 4) must be to come back. */
-const NEAR_MISS_SCORE = 1.5;
 
 export type SearchJobsResult =
   | {
@@ -264,17 +262,6 @@ export async function searchJobs(
     }
   }
 
-  if (
-    relevanceSearchType === "standard" &&
-    aiCredits < TAICredits.AI_SMART_SEARCH
-  ) {
-    return {
-      ok: false,
-      status: 402,
-      error: "Insufficient AI credits. Please navigate to dashboard to top up.",
-    };
-  }
-
   trace.stage = "resolve_salary_currency";
   const salaryCurrency = await resolveSalaryCurrency(supabase, user, params);
 
@@ -300,7 +287,7 @@ export async function searchJobs(
       preferredLocations,
       {
         embedding: userEmbedding,
-        matchCount: relevanceSearchType === "job_digest_with_suggestions" ? 50 : 100,
+        matchCount: relevanceSearchType === "job_digest_with_suggestions" ? 50 : FEED_MATCH_COUNT,
         minCreatedAt: createdAfter ?? new Date(0).toISOString(),
         years: experienceYears,
         jobTypes,

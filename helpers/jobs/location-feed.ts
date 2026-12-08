@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { DEFAULT_RADIUS_KM, WIDE_RADIUS_KM, expandUserPlaces, type UserPlaces } from "@/helpers/locations/nearby";
+import { FEED_MATCH_COUNT } from "@/helpers/jobs/feed-advice-view";
 
 /**
  * Location-aware relevance search (plan/location-matching, LM-REQ-020 to 025,
@@ -13,10 +14,8 @@ export const MIN_LOCATION_MATCHES = 30;
 /** Cosine distance a job must be under. Looser when a place gives fewer than the minimum. */
 const MATCH_THRESHOLD = 0.35;
 const LOOSE_THRESHOLD = 0.45;
-/** The AI rerank reads this many, so it checks every looser match. */
-const LOOSE_MATCH_COUNT = 50;
 /** How far a job's experience may be from the user's, above or below. */
-export const FEED_EXPERIENCE_YEARS = 2;
+export const FEED_EXPERIENCE_YEARS = 1;
 /** Head start on the AI's 0 to 4 score: a job further off must fit this much better to rank higher. */
 const AT_YOUR_PLACE = 0.5;
 const IN_REACH = 0.25;
@@ -105,8 +104,7 @@ async function search(
 async function find(supabase: SupabaseClient, params: Search, where: Where): Promise<string[]> {
   const close = await search(supabase, params, where);
   if (close.length >= MIN_LOCATION_MATCHES) return close;
-  const matchCount = Math.min(params.matchCount, LOOSE_MATCH_COUNT);
-  return search(supabase, { ...params, threshold: LOOSE_THRESHOLD, matchCount }, where);
+  return search(supabase, { ...params, threshold: LOOSE_THRESHOLD }, where);
 }
 
 /**
@@ -123,7 +121,7 @@ export async function matchJobsByLocation(
 ): Promise<LocationMatch | null> {
   const requested = places.map((place) => place.trim()).filter(Boolean);
   if (requested.length === 0) return null;
-  const params: Search = { matchCount: 100, minCreatedAt: new Date(0).toISOString(), threshold: MATCH_THRESHOLD, ...input };
+  const params: Search = { matchCount: FEED_MATCH_COUNT, minCreatedAt: new Date(0).toISOString(), threshold: MATCH_THRESHOLD, ...input };
 
   const near = await expandUserPlaces(requested, DEFAULT_RADIUS_KM);
   const userCountries = [...new Set([...near.countryCodes, ...near.cityCountryCodes])];
