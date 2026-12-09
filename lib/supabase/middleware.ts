@@ -137,6 +137,8 @@ function routeUser(request: NextRequest, user: MiddlewareAuth["user"]): NextResp
     // Knockout rejection emails, 24 hours after the move (X-Internal-Secret).
     "/api/updates/knockouts/worker",
     "/api/updates/jobs/auto-close",
+    // Translates new jobs' locations to places; pg_cron calls it (X-Internal-Secret).
+    "/api/updates/jobs/resolve-locations",
     "/api/worker/user/onboarding",
     "/api/worker/application-screening",
     // Pipeline notifications (X-Internal-Secret).
