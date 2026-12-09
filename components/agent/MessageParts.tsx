@@ -16,6 +16,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/utils/utils";
 import type { ResumeUploadOutput } from "./ResumeUploadWidget";
 import type { AskUserOutput } from "./AskUserCard";
+import { resumeLocationIn } from "@/helpers/agent/resume-location";
 import type { ResumeChangesOutput } from "./ResumeChangesCard";
 import type { ProfileUpdatesOutput } from "@/helpers/user/profile-updates";
 import type { CandidateResumeOutput } from "./recruiter/CandidateResumeWidget";
@@ -1311,11 +1312,14 @@ function ToolStep({
   onApprove,
   onToolOutput,
   latest,
+  resumeLocation,
 }: {
   part: ToolPart;
   onApprove: ApprovalHandler;
   onToolOutput: ToolOutputHandler;
   latest: boolean;
+  /** The place the app read from the resume, for a location question to start with. */
+  resumeLocation: string | null;
 }) {
   const name = getToolName(part as Parameters<typeof getToolName>[0]);
   const labels = labelsFor(name);
@@ -1383,6 +1387,7 @@ function ToolStep({
             <Step tone="yours" label={labels.running}>
               <AskUserCard
                 input={parsed.data}
+                startingLocation={resumeLocation}
                 onComplete={(output) => onToolOutput(part.toolCallId, output, name)}
               />
             </Step>
@@ -1546,6 +1551,8 @@ function MessageParts({
     );
   }
 
+  const resumeLocation = resumeLocationIn(message.parts);
+
   return (
     <>
       {toBlocks(message.parts).map((block) =>
@@ -1570,6 +1577,7 @@ function MessageParts({
                 onApprove={onApprove}
                 onToolOutput={onToolOutput}
                 latest={latest}
+                resumeLocation={resumeLocation}
               />
             ))}
           </ol>

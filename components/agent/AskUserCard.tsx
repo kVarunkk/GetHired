@@ -223,12 +223,20 @@ function QuestionField({
 export default function AskUserCard({
   input,
   onComplete,
+  startingLocation = null,
 }: {
   input: AskUserInput;
   onComplete?: (output: AskUserOutput) => void;
+  /** A place from the app's own list that the first location question starts with. The user can remove it. */
+  startingLocation?: string | null;
 }) {
   const { questions } = input;
-  const [drafts, setDrafts] = useState<Draft[]>(() => questions.map(() => EMPTY_DRAFT));
+  const [drafts, setDrafts] = useState<Draft[]>(() => {
+    const first = questions.findIndex(isLocationQuestion);
+    return questions.map((_, i) =>
+      i === first && startingLocation ? { ...EMPTY_DRAFT, locations: [startingLocation] } : EMPTY_DRAFT,
+    );
+  });
   const disabled = !onComplete;
   const answers = drafts.map(toAnswer);
   // A blank optional question is fine, but a number that wouldn't be saved isn't dropped silently,
