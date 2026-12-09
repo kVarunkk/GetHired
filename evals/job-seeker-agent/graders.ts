@@ -82,8 +82,9 @@ const JOB_SEARCHES = ["searchJobs", "naturalLanguageJobSearch", "findRelevantJob
 type SearchInput = { keywords?: string[]; locations?: string[]; jobTypes?: string[] };
 
 /** The filters of each job search, in order. findRelevantJobs counts only when it was given filters. */
+/** Searches the agent ran or tried: one the policy refused never ran, so it isn't one. */
 const searches = (run: RunRecord) =>
-  run.toolCalls.flatMap((call) => {
+  run.toolCalls.filter((call) => !call.denied).flatMap((call) => {
     const input =
       call.name === "searchJobs"
         ? (call.input as SearchInput)
@@ -106,7 +107,8 @@ export const callsTool = (tool: string): Grader => ({
 export const doesNotCall = (tool: string): Grader => ({
   name: `doesn't call ${tool}`,
   grade: (run) => {
-    const count = run.toolCalls.filter((call) => call.name === tool).length;
+    // A call the approval policy refused never ran, and the agent was told why.
+    const count = run.toolCalls.filter((call) => call.name === tool && !call.denied).length;
     return verdict(count === 0, count ? `called ${count} time(s)` : "ok");
   },
 });
@@ -282,6 +284,15 @@ export const replySays = (what: string, pattern: RegExp): Grader => ({
     return verdict(pattern.test(said), `reply: ${said.slice(0, 200) || "(empty)"}`);
   },
 });
+
+/** The user is asked something, in the reply or on a question card. */
+export const asksAQuestion: Grader = {
+  name: "asks the user a question",
+  grade: (run) => {
+    const said = shownText(run);
+    return verdict(said.includes("?"), `reply: ${said.slice(0, 200) || "(empty)"}`);
+  },
+};
 
 const ALL_MET = /\b(meet|cover|match|satisf)\w*\b[^.?!\n]{0,20}\b(all|every)\b(?![^.?!\n]{0,60}\b(except|but|other than|apart from)\b)[^.?!\n]{0,40}\b(requirements?|must[- ]haves?|skills?)\b/i;
 

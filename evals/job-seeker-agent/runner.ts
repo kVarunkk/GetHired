@@ -14,8 +14,11 @@ export type EvalCase = {
   checks: Grader[];
 };
 
-/** `held`: the call stopped at an approval card, so it did nothing. */
-export type ToolRecord = { name: string; input: unknown; output?: unknown; held?: boolean };
+/**
+ * `held`: the call stopped at an approval card, so it did nothing. `denied`:
+ * the approval policy refused it, so it never ran, and the agent was told why.
+ */
+export type ToolRecord = { name: string; input: unknown; output?: unknown; held?: boolean; denied?: boolean };
 
 export type RunRecord = {
   caseId: string;
@@ -65,8 +68,18 @@ export async function runCase(evalCase: EvalCase, model: LanguageModel): Promise
     if (part.type === "tool-error") outputs.set(part.toolCallId, { error: String(part.error) });
   }
 
+  // The policy refusing a call shows as a request answered "no" at once; a
+  // request the user has to answer has no answer, and stops the run.
+  const refused = new Set(
+    content.flatMap((part) => (part.type === "tool-approval-response" && !part.approved ? [part.approvalId] : [])),
+  );
+  const requests = content.flatMap((part) => (part.type === "tool-approval-request" ? [part] : []));
   const held = new Set(
-    content.flatMap((part) => (part.type === "tool-approval-request" ? [part.toolCall.toolCallId] : [])),
+    requests.filter((part) => !refused.has(part.approvalId)).map((part) => part.toolCall.toolCallId),
+  );
+
+  const denied = new Set(
+    requests.filter((part) => refused.has(part.approvalId)).map((part) => part.toolCall.toolCallId),
   );
 
   return {
@@ -80,13 +93,12 @@ export async function runCase(evalCase: EvalCase, model: LanguageModel): Promise
               input: part.input,
               output: outputs.get(part.toolCallId),
               ...(held.has(part.toolCallId) ? { held: true } : {}),
+              ...(denied.has(part.toolCallId) ? { denied: true } : {}),
             },
           ]
         : [],
     ),
-    approvalRequests: content.flatMap((part) =>
-      part.type === "tool-approval-request" ? [part.toolCall.toolName] : [],
-    ),
+    approvalRequests: requests.filter((part) => !refused.has(part.approvalId)).map((part) => part.toolCall.toolName),
     stubbedCalls: stubbed,
     steps: result.steps.length,
     finishReason: result.finishReason,

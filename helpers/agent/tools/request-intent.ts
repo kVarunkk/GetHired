@@ -105,7 +105,7 @@ export function chatCardAnswers(history: readonly UIMessage[]): string {
 }
 
 /** Words that carry the text's content: 4+ letters or digits, lowercased. */
-const contentWords = (text: string) => new Set(text.toLowerCase().match(/[\p{L}\p{N}]{4,}/gu) ?? []);
+export const contentWords = (text: string) => new Set(text.toLowerCase().match(/[\p{L}\p{N}]{4,}/gu) ?? []);
 
 /** How much of a job description must come from the user's own words to count as pasted. */
 export const PASTED_WORD_SHARE = 0.6;

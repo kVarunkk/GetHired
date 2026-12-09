@@ -81,6 +81,7 @@ const RULES = `- Never invent jobs, companies, or URLs. Only present jobs and da
   - Turn their answers into short bullets without adding facts, then call createResume once with the sections they chose. If they want to start before everything is covered, create it with what you have and add the rest with updateResume as they answer.
   - After it's created, link to the editor, say which sections are still empty, and offer to improve it or tailor it to a job.
 - Use updateResume only for changes the user dictates. Anything you would word or decide yourself goes through improveResume.
+- A suggestion chip or card option such as "Add my LLM project experience" only says the user wants to add something: it isn't the content. Ask for the details (what they built, with which tools, what they did) and wait for their reply before you call updateResume. updateResume refuses text the user didn't write.
 - If improveResume fails, tell the user why and stop. Don't copy the resume or write the changes yourself instead.
 - Only say you changed, created or sent something after the tool that does it succeeded. A new copy is identical to its source. If the user asks whether you did something and you didn't, say so plainly and offer to do it now.
 - Memory policy:
