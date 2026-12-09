@@ -1,7 +1,8 @@
 -- Saving the profile form rebuilds the matches only when something they read
 -- changed (or the main resume did). A name, phone or link edit is just saved.
--- As in 20261203120000_applicant_onboarding.sql, plus v_unchanged. Older app
--- code treats the new answer like a deferred run, so it keeps working.
+-- As in 20261204130000_onboarding_credits.sql (which has the bonus), plus
+-- v_unchanged. Older app code treats the new answer like a deferred run, so it
+-- keeps working.
 
 create or replace function public.complete_applicant_onboarding(
   p_user_id uuid,
@@ -29,6 +30,7 @@ declare
   v_country text;
   v_rows integer;
   v_created boolean;
+  v_bonus integer := 0;
 begin
   -- SEC-010: only the user's own resume can become primary and be processed.
   perform 1 from public.resumes where id = p_resume_id and user_id = p_user_id;
@@ -152,6 +154,27 @@ begin
   get diagnostics v_rows = row_count;
   v_first := v_rows > 0;
 
+  -- The bonus, once per account and only with the first completion
+  -- (OB-REQ-002, OB-REQ-003). bonus_granted_at is claimed while the user_info
+  -- row is locked, so two completions at once grant it once. This function is
+  -- security definer, so the live prevent_ai_credits_update guard, which only
+  -- reverts writes made as `authenticated`, lets it through (OB-SEC-001).
+  if v_first then
+    update public.applicant_onboarding
+       set bonus_granted_at = now()
+     where user_id = p_user_id
+       and bonus_eligible
+       and bonus_granted_at is null;
+    get diagnostics v_rows = row_count;
+    if v_rows > 0 then
+      -- ONBOARDING_BONUS_CREDITS in helpers/user/onboarding-config.ts.
+      v_bonus := 5;
+      update public.user_info
+         set ai_credits = coalesce(ai_credits, 0) + v_bonus
+       where user_id = p_user_id;
+    end if;
+  end if;
+
   -- The phone (OB-REQ-016, OB-REQ-017): not sent keeps the saved number, sent
   -- empty removes it. The app validates it; the table's check backs that up.
   if v_input ? 'phone' then
@@ -175,12 +198,12 @@ begin
 
   if v_unchanged then
     return jsonb_build_object('ok', true, 'queued', false, 'unchanged', true,
-                              'first_completion', v_first, 'row_created', v_created);
+                              'first_completion', v_first, 'row_created', v_created, 'bonus', v_bonus);
   end if;
 
   if v_running then
     return jsonb_build_object('ok', true, 'queued', false, 'deferred', true,
-                              'first_completion', v_first, 'row_created', v_created);
+                              'first_completion', v_first, 'row_created', v_created, 'bonus', v_bonus);
   end if;
 
   -- pgmq is table-backed, so the message commits or rolls back with the rest.
@@ -189,7 +212,8 @@ begin
     jsonb_build_object('userId', p_user_id, 'resumeId', p_resume_id, 'shouldParse', p_should_parse)
   );
 
-  return jsonb_build_object('ok', true, 'queued', true, 'first_completion', v_first, 'row_created', v_created);
+  return jsonb_build_object('ok', true, 'queued', true, 'first_completion', v_first, 'row_created', v_created,
+                            'bonus', v_bonus);
 end $$;
 
 revoke all on function public.complete_applicant_onboarding(uuid, uuid, jsonb, text, boolean, integer)
