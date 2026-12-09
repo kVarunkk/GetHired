@@ -7,6 +7,7 @@ import {
 } from "@/utils/types";
 import { PostgrestError, SupabaseClient } from "@supabase/supabase-js";
 import { Database } from "@/utils/types/database.types";
+import { pgArrayLiteral } from "@/helpers/db/pg-array";
 import { expandLocations } from "@/helpers/locations/aliases";
 import { FEED_MATCH_COUNT } from "@/helpers/jobs/feed-advice-view";
 export const allJobsSelectString = `id, created_at, updated_at, job_name, job_type, platform, locations, salary_range, visa_requirement, salary_min, salary_max, salary_currency, company_name, experience, experience_min, experience_max, equity_range, equity_min, equity_max, status, ai_summary, is_platform_job`;
@@ -305,7 +306,7 @@ export const buildQuery = async (
       // Every spelling of each place (e.g. bangalore + bengaluru), lowercased,
       // since jobs aren't always stored under the canonical name.
       const searchLocations = await expandLocations(locationsArray);
-      query = query.overlaps("normalized_locations", searchLocations);
+      query = query.filter("normalized_locations", "ov", pgArrayLiteral(searchLocations));
     }
 
     if (platformsArray.length > 0) {

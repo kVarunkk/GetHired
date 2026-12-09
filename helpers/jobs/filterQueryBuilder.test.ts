@@ -44,7 +44,7 @@ let supabase: SupabaseMock;
 const overlapsCall = () =>
   supabase
     .callsFor("all_jobs")[0]
-    ?.chain.find((step) => step.method === "overlaps");
+    ?.chain.find((step) => step.method === "filter" && step.args[1] === "ov");
 
 beforeEach(() => {
   supabase = createSupabaseMock();
@@ -63,9 +63,29 @@ describe("buildQuery: location filter", () => {
 
     expect(expandLocations).toHaveBeenCalledWith(["Bengaluru", "Remote"]);
     expect(overlapsCall()).toEqual({
-      method: "overlaps",
-      args: ["normalized_locations", ["bangalore", "bengaluru", "remote"]],
+      method: "filter",
+      args: ["normalized_locations", "ov", '{"bangalore","bengaluru","remote"}'],
     });
+  });
+
+  it("keeps a full place label as one term, not one per comma", async () => {
+    vi.mocked(expandLocations).mockResolvedValue([
+      "bengaluru, karnataka, india",
+      "bengaluru",
+    ]);
+
+    await buildQuery(supabase.client, null, {
+      ...BASE_ARGS,
+      location: "Bengaluru, Karnataka, India",
+    });
+
+    // Unquoted, this reads as bengaluru, karnataka, india, bengaluru: the
+    // country term matches every job stored only as "india".
+    expect(overlapsCall()?.args).toEqual([
+      "normalized_locations",
+      "ov",
+      '{"bengaluru, karnataka, india","bengaluru"}',
+    ]);
   });
 
   it("adds no location filter when none is requested", async () => {

@@ -7,6 +7,7 @@ import { PostgrestError } from "@supabase/supabase-js";
 import { parseMultiSelectParam } from "@/utils/formatters";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { DIRECTORY_CANDIDATE_COLUMNS } from "./candidate-columns";
+import { pgArrayLiteral } from "@/helpers/db/pg-array";
 import { sanitizeSearchTerm } from "@/helpers/search/sanitize-search-term";
 
 // RS-SEC-004 and OR-REQ-010: directory columns only. No contact details, never
@@ -236,7 +237,7 @@ export async function buildProfileQuery({
       const values = parseMultiSelectParam(textFilterValues[param]);
       if (values.length === 0) continue;
       if (!matchText) {
-        query = query.overlaps(column, values);
+        query = query.filter(column, "ov", pgArrayLiteral(values));
         continue;
       }
       const terms = [
@@ -253,7 +254,7 @@ export async function buildProfileQuery({
     const locationsArray = parseMultiSelectParam(locations);
     if (locationsArray.length > 0) {
       // City names only: a saved value may add a state and country.
-      query = query.overlaps("preferred_cities", locationsArray);
+      query = query.filter("preferred_cities", "ov", pgArrayLiteral(locationsArray));
     }
     if (minExperience) {
       query = query.gte("experience_years", parseInt(minExperience));
