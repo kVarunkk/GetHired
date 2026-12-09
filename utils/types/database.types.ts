@@ -319,6 +319,7 @@ export type Database = {
       }
       all_jobs: {
         Row: {
+          country_codes: string[] | null
           ai_summary: string | null
           company_name: string | null
           company_url: string | null
@@ -351,6 +352,7 @@ export type Database = {
           visa_requirement: string | null
         }
         Insert: {
+          country_codes?: string[] | null
           ai_summary?: string | null
           company_name?: string | null
           company_url?: string | null
@@ -383,6 +385,7 @@ export type Database = {
           visa_requirement?: string | null
         }
         Update: {
+          country_codes?: string[] | null
           ai_summary?: string | null
           company_name?: string | null
           company_url?: string | null
@@ -5254,6 +5257,7 @@ export type Database = {
       }
       user_info: {
         Row: {
+          relevance_location_scope: string | null
           accepts_outreach: boolean
           ai_credits: number
           career_goals_long_term: string | null
@@ -5297,6 +5301,7 @@ export type Database = {
           work_style_preferences_search: string | null
         }
         Insert: {
+          relevance_location_scope?: string | null
           accepts_outreach?: boolean
           ai_credits?: number
           career_goals_long_term?: string | null
@@ -5336,6 +5341,7 @@ export type Database = {
           work_style_preferences?: string[] | null
         }
         Update: {
+          relevance_location_scope?: string | null
           accepts_outreach?: boolean
           ai_credits?: number
           career_goals_long_term?: string | null
@@ -5378,6 +5384,8 @@ export type Database = {
       }
       user_relevant_jobs: {
         Row: {
+          distance_km: number | null
+          location_tier: string | null
           created_at: string
           id: string
           jobs_id: string | null
@@ -5386,6 +5394,8 @@ export type Database = {
           user_id: string | null
         }
         Insert: {
+          distance_km?: number | null
+          location_tier?: string | null
           created_at?: string
           id?: string
           jobs_id?: string | null
@@ -5394,6 +5404,8 @@ export type Database = {
           user_id?: string | null
         }
         Update: {
+          distance_km?: number | null
+          location_tier?: string | null
           created_at?: string
           id?: string
           jobs_id?: string | null

@@ -27,6 +27,8 @@ export type AgentToolContext = {
    * tell text the user pasted from text the model wrote. Undefined on MCP.
    */
   userText?: string;
+  /** What the user answered on question cards in this chat (`chatCardAnswers`). */
+  cardAnswers?: string;
 };
 
 export type ToolError = { error: string; [key: string]: unknown };

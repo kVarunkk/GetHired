@@ -6,7 +6,7 @@ import {
 } from "../config";
 import { buildSystemPrompt } from "../system-prompt";
 import { createChatTools } from "../tools";
-import { agentToolApproval } from "../approval";
+import { applicantToolApproval } from "../applicant-approval";
 import { recruiterToolContext, toolContext } from "@/test/utils/tools";
 import { createSupabaseMock } from "@/test/utils/supabase-mock";
 import { mockUser } from "@/test/utils/auth";
@@ -23,7 +23,7 @@ describe("AGENT_ROLES.applicant (RA-TEST-001)", () => {
     expect(role.dailyCap).toBe(AGENT_DAILY_MESSAGE_CAP);
     expect(role.telemetryPrefix).toBe("agent");
     expect(role.contentFilterMessage).toBe(AGENT_CONTENT_FILTER_MESSAGE);
-    expect(role.toolApproval).toBe(agentToolApproval);
+    expect(role.toolApproval).toBe(applicantToolApproval);
   });
 
   it("builds the same tools as before", () => {

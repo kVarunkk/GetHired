@@ -1,9 +1,13 @@
+import { hasFreeSearch } from "@/helpers/ai/free-search";
+import { saveFeedAdvice } from "@/helpers/jobs/feed-advice";
 import { reportError } from "@/helpers/posthog/report-error";
 import { render } from "react-email";
 import RelevantJobsSetupUpdateEmail from "@/emails/RelevantJobsSetupUpdateEmail";
 import { sendEmail } from "@/utils/email";
 import { transitionMany } from "@/helpers/db/transition";
-import { AllJobWithRelations, TAICredits } from "@/utils/types";
+import { TAICredits } from "@/utils/types";
+import type { FeedJob } from "@/helpers/jobs/search-jobs";
+import type { LocationScope } from "@/helpers/jobs/location-feed";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { createClient } from "@/lib/supabase/server";
 import { headers } from "next/headers";
@@ -16,6 +20,8 @@ export const sendEmailForRelevantJobsStatusUpdate = async (
   name: string,
   url: string,
   insufficientCredits = false,
+  /** What the new feed holds, so a thin one isn't announced as ready. */
+  feed?: { matchCount: number; hasSuggestions: boolean },
 ) => {
   try {
     const emailHtml = await render(
@@ -23,6 +29,7 @@ export const sendEmailForRelevantJobsStatusUpdate = async (
         userName={name}
         inviteUrl={url}
         insufficientCredits={insufficientCredits}
+        {...feed}
       />,
     );
 
@@ -31,6 +38,7 @@ export const sendEmailForRelevantJobsStatusUpdate = async (
         userName={name}
         inviteUrl={url}
         insufficientCredits={insufficientCredits}
+        {...feed}
       />,
       {
         plainText: true,
@@ -39,7 +47,11 @@ export const sendEmailForRelevantJobsStatusUpdate = async (
 
     sendEmail({
       toEmail: email,
-      subject: `Important: Your AI Smart Search Job Feed is ready!`,
+      subject: insufficientCredits
+        ? `Your job matches weren't updated`
+        : feed?.matchCount === 0
+          ? `Your AI Smart Search: no matching jobs yet`
+          : `Important: Your AI Smart Search Job Feed is ready!`,
       htmlContent: emailHtml,
       textContent: emailText,
     });
@@ -75,7 +87,10 @@ export async function processUserRelevance(
     }
 
     const insufficientCredits =
-      (data.ai_credits || 0) < TAICredits.AI_SEARCH_ASK_AI_RESUME;
+      (data.ai_credits || 0) < TAICredits.AI_SMART_SEARCH && !(await hasFreeSearch(supabase, userId));
+
+    let locationScope: LocationScope | undefined;
+    let feed: { matchCount: number; hasSuggestions: boolean } | undefined;
 
     if (!insufficientCredits) {
       const headersList = await headers();
@@ -101,12 +116,15 @@ export async function processUserRelevance(
       const json = await response.json();
       // Keep the stored feed: the worker retries.
       if (json.rerankFailed) throw new Error("Reranking the jobs failed.");
-      const jobs: AllJobWithRelations[] = json.data || [];
+      const jobs: FeedJob[] = json.data || [];
+      locationScope = json.locationScope;
 
       const rowsToInsert = jobs.map((job, index) => ({
         user_id: userId,
         jobs_id: job.id,
         relevance_rank: index + 1,
+        location_tier: job.location_tier ?? null,
+        distance_km: job.distance_km ?? null,
         updated_at: new Date().toISOString(),
       }));
 
@@ -125,6 +143,20 @@ export async function processUserRelevance(
         if (insertError)
           throw new Error(`Insert failed: ${insertError.message}`);
       }
+
+      // Before `completed`, so the page that was waiting finds the advice.
+      const suggestions = await saveFeedAdvice(userId, rowsToInsert.length);
+      feed = { matchCount: rowsToInsert.length, hasSuggestions: suggestions.length > 0 };
+    }
+
+    // How far this feed's location search widened (LM-REQ-032), so the page and
+    // the agent can say when it is wider than the user's cities.
+    if (!insufficientCredits && locationScope) {
+      const { error: scopeError } = await supabase
+        .from("user_info")
+        .update({ relevance_location_scope: locationScope })
+        .eq("user_id", userId);
+      if (scopeError) throw new Error(`Scope update failed: ${scopeError.message}`);
     }
 
     // This runs even if the user has insufficient AI credits. From every
@@ -149,6 +181,7 @@ export async function processUserRelevance(
       data.full_name || "",
       URL + "/jobs?sortBy=relevance",
       insufficientCredits,
+      feed,
     );
 
     return { success: true };

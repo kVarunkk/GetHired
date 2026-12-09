@@ -1,10 +1,17 @@
-import type { ModelMessage, ToolApprovalStatus } from "ai";
+import type { ModelMessage, ToolApprovalStatus, ToolSet } from "ai";
 import { AGENT_MAX_CREDIT_CALLS_PER_TURN } from "./config";
 
 export type ToolApprovalFn = (options: {
   toolCall: { toolName: string; toolCallId: string };
   messages: ModelMessage[];
 }) => ToolApprovalStatus;
+
+/** A role's approvals as the SDK calls them: may read the call's input and tools, and wait. */
+export type RoleApprovalFn = (options: {
+  toolCall: { toolName: string; toolCallId: string; input?: unknown };
+  messages: ModelMessage[];
+  tools?: ToolSet;
+}) => ToolApprovalStatus | PromiseLike<ToolApprovalStatus>;
 
 /** A group of tools that can run at most `max` times per turn between them. */
 export type PerTurnCap = { tools: readonly string[]; max: number; reason: string };

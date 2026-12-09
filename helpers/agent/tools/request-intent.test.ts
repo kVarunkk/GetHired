@@ -1,6 +1,6 @@
 import type { UIMessage } from "ai";
 import { describe, expect, it } from "vitest";
-import { asksForAnyRole, chatUserText, namesExperienceLevel, pastedByUser } from "./request-intent";
+import { chatCardAnswers, asksForAnyRole, chatUserText, namesExperienceLevel, pastedByUser } from "./request-intent";
 
 describe("asksForAnyRole", () => {
   it.each([
@@ -76,5 +76,30 @@ describe("chatUserText", () => {
     ] as UIMessage[];
 
     expect(chatUserText(history)).toBe("first\nsecond");
+  });
+});
+
+describe("chatCardAnswers", () => {
+  const card = (output: unknown) =>
+    ({
+      id: "a1",
+      role: "assistant",
+      parts: [
+        {
+          type: "tool-askUser",
+          toolCallId: "ask-1",
+          state: "output-available",
+          input: { questions: [{ question: "Do you know Excel or SQL?", options: [{ label: "SQL" }, { label: "Excel" }] }] },
+          output,
+        },
+      ],
+    }) as unknown as UIMessage;
+
+  it("reads what the user picked and typed, not the question", () => {
+    expect(chatCardAnswers([card({ answers: [{ selected: [0], other: "Python" }] })])).toBe("SQL\nPython");
+  });
+
+  it("reads nothing from a closed card", () => {
+    expect(chatCardAnswers([card({ dismissed: true })])).toBe("");
   });
 });

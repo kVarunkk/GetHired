@@ -1,4 +1,4 @@
-import { cn, commonSkills } from "@/utils/utils";
+import { cn, commonSkills, MAX_PROFILE_SKILLS } from "@/utils/utils";
 import { StepProps } from "../OnboardingComponent";
 import { CardContent } from "../ui/card";
 import { Input } from "../ui/input";
@@ -45,12 +45,12 @@ export const Step3SkillsExperience: React.FC<StepProps> = ({
       <div className="mt-2">
         <MultiKeywordSelectInput
           name="top_skills"
-          placeholder="Type or select from dropdown"
           initialKeywords={formData.top_skills ?? []}
           onChange={(name, keywords) =>
             setFormData((prev) => ({ ...prev, [name]: keywords }))
           }
           availableItems={commonSkills}
+          maxItems={MAX_PROFILE_SKILLS}
           className={cn(errors.top_skills ? "border-destructive" : "")}
         />
       </div>

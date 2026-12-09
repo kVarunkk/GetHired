@@ -1,5 +1,21 @@
 import { describe, expect, it } from "vitest";
-import { experienceFloor, needsProfileYears, resolveExperience, userExperienceRange } from "./experience-range";
+import { experienceFloor, experienceGap, needsProfileYears, resolveExperience, userExperienceRange } from "./experience-range";
+
+describe("experienceGap", () => {
+  it("names the years of a job beyond the user's reach", () => {
+    expect(experienceGap(12, 5)).toBe("asks for 12+ years, more than your experience (5 years)");
+    expect(experienceGap(3, 1)).toContain("(1 year)");
+  });
+
+  it.each([
+    [6, 5],
+    [2, 5],
+    [null, 5],
+    [12, null],
+  ])("says nothing for a job asking %s of a user with %s", (jobMin, years) => {
+    expect(experienceGap(jobMin, years)).toBeNull();
+  });
+});
 
 describe("userExperienceRange", () => {
   it("caps a junior at one year above their own, with no floor", () => {

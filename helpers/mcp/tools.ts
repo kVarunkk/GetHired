@@ -137,7 +137,7 @@ const ROWS: readonly McpToolDef[] = [
     annotations: PAID_READ,
     agentTools: ["findSimilarJobs"],
     description:
-      "Find jobs similar to a given job, most similar first. Returns compact jobs (id, title, company, locations, salary, job type, experience, posted date and link) with totalCount. May spend 5 AI credits to re-rank the results with AI when the user has enough credits.",
+      "Find jobs similar to a given job, most similar first. Returns compact jobs (id, title, company, locations, salary, job type, experience, posted date and link) with totalCount. May spend 3 AI credits to re-rank the results with AI when the user has enough credits.",
   },
   { name: "get_job_details", title: "Job details", annotations: READ, agentTools: ["getJobDetails"] },
   {

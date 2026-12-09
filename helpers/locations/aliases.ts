@@ -1,6 +1,7 @@
 import { unstable_cache } from "next/cache";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { eventCaptureServerException } from "@/helpers/posthog/EventCaptureServerException";
+import { parsePlace } from "./place";
 
 type AliasRow = { alias: string; canonical_name: string };
 
@@ -74,10 +75,22 @@ export async function expandLocations(names: string[]): Promise<string[]> {
   const expanded = new Set<string>();
   for (const name of requested) {
     expanded.add(name);
-    const canonical = index?.canonicalOf.get(name);
+    // Jobs are stored by city name, so "Stanford, United States" also matches "stanford".
+    const city = key(parsePlace(name).city);
+    if (city) expanded.add(city);
+    const canonical = index?.canonicalOf.get(city);
     if (canonical) index!.groups.get(key(canonical))?.forEach((spelling) => expanded.add(spelling));
   }
   return [...expanded];
+}
+
+/** The standard spelling of a name, or of the city in "City, Region, Country". */
+function canonicalName(index: AliasIndex | null, name: string): string {
+  const whole = index?.canonicalOf.get(key(name));
+  if (whole) return whole;
+  const [city, ...rest] = name.split(",");
+  const canonical = rest.length ? index?.canonicalOf.get(key(city)) : undefined;
+  return canonical ? [canonical, ...rest.map((part) => part.trim())].join(", ") : name;
 }
 
 /**
@@ -93,7 +106,7 @@ export async function canonicalizeLocations(names: string[]): Promise<string[]> 
   const result: string[] = [];
   const seen = new Set<string>();
   for (const name of requested) {
-    const canonical = index?.canonicalOf.get(key(name)) ?? name;
+    const canonical = canonicalName(index, name);
     if (seen.has(key(canonical))) continue;
     seen.add(key(canonical));
     result.push(canonical);

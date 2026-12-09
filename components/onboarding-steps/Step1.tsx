@@ -73,7 +73,6 @@ export const Step1JobRole = ({ formData, setFormData, errors }: StepProps) => {
           <MultiKeywordSelectInput
             name="desired_roles"
             label="Desired Job Titles / Roles" // Using the new label prop
-            placeholder="Type or select from dropdown"
             initialKeywords={formData.desired_roles ?? []}
             onChange={(name, keywords) =>
               setFormData((prev) => ({ ...prev, [name]: keywords }))

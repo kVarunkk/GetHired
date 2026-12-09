@@ -7,7 +7,7 @@ import {
   ONBOARDING_V2_ENABLED,
 } from "./onboarding-config";
 
-const sql = readFileSync("supabase/after_deploy/20261203160000_onboarding_credits.sql", "utf8");
+const sql = readFileSync("supabase/migrations/20261204130000_onboarding_credits.sql", "utf8");
 
 describe("onboarding credits (OB-REQ-007)", () => {
   it("grants the same bonus in SQL as the app says", () => {

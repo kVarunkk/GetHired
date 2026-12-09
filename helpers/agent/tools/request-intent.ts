@@ -1,4 +1,5 @@
 import { isTextUIPart, type UIMessage } from "ai";
+import { answerLabels, askUserInputSchema, askUserOutputSchema } from "../ask-user";
 
 /**
  * What the user's own words in this turn say about a job search, for the
@@ -52,11 +53,54 @@ export function namesExperienceLevel(text: string): boolean {
   return LEVEL_PATTERN.test(text);
 }
 
+const JOB_TYPE_PATTERN =
+  /\b(?:intern|interns|internships?|contracts?|contractual|contractors?|freelance|freelancing|part[- ]?time|temporary)\b|\b(?:any|all|every)\s+(?:job\s*)?types?\b/i;
+
+/**
+ * Whether the user's words bring up a job type. If they never do, a search
+ * that names none keeps to the profile's job types.
+ */
+export function namesJobType(text: string): boolean {
+  return JOB_TYPE_PATTERN.test(text);
+}
+
+const SALARY_PATTERN =
+  /\b(?:salary|salaries|pay|pays|paying|paid|unpaid|compensation|comp|ctc|stipend|package|lpa|lakhs?|per (?:year|annum|month|hour))\b|[$₹€£]|\b\d+(?:\.\d+)?\s*k\b/i;
+
+/**
+ * Whether the user's words bring up pay. If they never do, a search without a
+ * minimum salary keeps to the profile's.
+ */
+export function namesSalary(text: string): boolean {
+  return SALARY_PATTERN.test(text);
+}
+
 /** Everything the user typed in the chat, oldest first: where a pasted job description comes from. */
 export function chatUserText(history: readonly UIMessage[]): string {
   return history
     .filter((message) => message.role === "user")
     .flatMap((message) => message.parts.filter(isTextUIPart).map((part) => part.text))
+    .join("\n");
+}
+
+/**
+ * What the user answered on question cards, in the whole chat: the options
+ * they picked and what they typed there, without the questions.
+ */
+export function chatCardAnswers(history: readonly UIMessage[]): string {
+  return history
+    .flatMap((message) => message.parts)
+    .flatMap((part) => {
+      const tool = part as { type: string; state?: string; input?: unknown; output?: unknown };
+      if (tool.type !== "tool-askUser" || tool.state !== "output-available") return [];
+      const input = askUserInputSchema.safeParse(tool.input);
+      const output = askUserOutputSchema.safeParse(tool.output);
+      if (!input.success || !output.success || !("answers" in output.data)) return [];
+      return output.data.answers.flatMap((answer, i) => {
+        const question = input.data.questions[i];
+        return question ? answerLabels(question, answer) : [];
+      });
+    })
     .join("\n");
 }
 

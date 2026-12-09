@@ -58,3 +58,5 @@ CLAUDE.md
 
 # offline eval output (record results in the spec)
 /evals/screening-interview/results/
+
+/evals/job-seeker-agent/results/

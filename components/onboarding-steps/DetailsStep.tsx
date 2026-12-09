@@ -1,4 +1,4 @@
-import { cn, commonJobTitles, commonSkills } from "@/utils/utils";
+import { cn, commonJobTitles, commonSkills, MAX_PROFILE_SKILLS } from "@/utils/utils";
 import MultiKeywordSelectInput from "../MultiKeywordSelectInput";
 import PhoneInput from "../PhoneInput";
 import { CardContent } from "../ui/card";
@@ -26,10 +26,10 @@ export function DetailsStep({ values, errors, onChange, markFor }: FieldStepProp
         <MultiKeywordSelectInput
           name={field}
           label={KEYWORDS[field].label}
-          placeholder="Type or select from dropdown"
           initialKeywords={values[field]}
           onChange={(_, next) => onChange({ [field]: next })}
           availableItems={KEYWORDS[field].items}
+          maxItems={field === "top_skills" ? MAX_PROFILE_SKILLS : undefined}
           className={cn(errors[field] && "border-destructive")}
         />
       </div>

@@ -1,8 +1,6 @@
 import { reportError } from "@/helpers/posthog/report-error";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
-import { resumeSectionText } from "@/helpers/embeddings/resume-text";
-import { google } from "@ai-sdk/google";
-import { embed } from "ai";
+import { embedProfileText, profileEmbeddingText, PROFILE_EMBEDDING_COLUMNS } from "@/helpers/embeddings/profile-text";
 
 export async function updateUserEmbedding(userId: string) {
   try {
@@ -16,9 +14,7 @@ export async function updateUserEmbedding(userId: string) {
         .maybeSingle(),
       supabase
         .from("user_info")
-        .select(
-          "user_id, top_skills, desired_roles, preferred_locations, min_salary,max_salary, experience_years, work_style_preferences, visa_sponsorship_required,  career_goals_short_term, career_goals_long_term, job_type,industry_preferences",
-        )
+        .select(PROFILE_EMBEDDING_COLUMNS)
         .eq("user_id", userId)
         .single(),
     ]);
@@ -37,66 +33,7 @@ export async function updateUserEmbedding(userId: string) {
       );
     }
 
-    // Extract dynamic content from the parsed resume
-    const resumeExperience = resumeSectionText(resumeData?.content, "experience");
-    const resumeProjects = resumeSectionText(resumeData?.content, "projects");
-    const resumeSkills = resumeSectionText(resumeData?.content, "skills");
-
-    // 3. Prepare the Profile Data
-    const topSkillsStr = Array.isArray(userData.top_skills)
-      ? userData.top_skills.join(", ")
-      : "";
-
-    // Combine profile skills with extracted resume skills
-    const combinedSkills = [topSkillsStr, resumeSkills]
-      .filter(Boolean)
-      .join(", ");
-
-    // 2. Construct the text to embed
-    // This replicates the logic from your Python backend to ensure the embedding represents the full profile
-    const textToEmbed = `
-            PREFERRED ROLES: ${Array.isArray(userData.desired_roles) ? userData.desired_roles.join(", ") : userData.desired_roles || ""}
-      
-            PREFERRED LOCATIONS: ${Array.isArray(userData.preferred_locations) ? userData.preferred_locations.join(", ") : userData.preferred_locations || ""}
-            
-            PREFERRED SALARY: ${userData.min_salary || "N/A"} - ${userData.max_salary || "N/A"}
-            
-            EXPERIENCE YEARS: ${userData.experience_years || "N/A"} years
-            
-            SKILLS: ${combinedSkills}
-            
-            EXPERIENCE: ${resumeExperience || "N/A"}
-            
-            PROJECTS: ${resumeProjects || "N/A"}
-            
-            WORK STYLE: ${Array.isArray(userData.work_style_preferences) ? userData.work_style_preferences.join(", ") : ""}
-            
-            VISA SPONSORSHIP REQUIRED: ${userData.visa_sponsorship_required}
-            
-            CAREER GOALS LONG TERM: ${userData.career_goals_long_term}
-            
-            CAREER GOALS SHORT TERM: ${userData.career_goals_short_term}
-            
-            DESIRED JOB TYPE: ${Array.isArray(userData.job_type) ? userData.job_type.join(", ") : userData.job_type || ""}
-            
-            PREFERRED INDUSTRY:${Array.isArray(userData.industry_preferences) ? userData.industry_preferences.join(", ") : userData.industry_preferences || ""}
-          `.trim();
-
-    const model = google.embedding("gemini-embedding-001");
-    // 3. Generate Embedding
-    const { embedding } = await embed({
-      model,
-      value: textToEmbed,
-      providerOptions: {
-        google: {
-          outputDimensionality: 768,
-        },
-      },
-    });
-
-    if (!embedding) {
-      throw new Error("Failed to generate embedding");
-    }
+    const embedding = await embedProfileText(profileEmbeddingText(userData, resumeData?.content));
 
     // 4. Update Supabase
     const { error: updateError } = await supabase

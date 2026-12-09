@@ -41,6 +41,7 @@ let supabase: SupabaseMock;
 
 beforeEach(() => {
   supabase = createSupabaseMock();
+  vi.mocked(deductUserCreditsHelper).mockClear();
   vi.mocked(deductUserCreditsHelper).mockResolvedValue({ success: true });
 });
 
@@ -81,9 +82,47 @@ describe("rerankJobsForUser", () => {
     expect(deductUserCreditsHelper).toHaveBeenCalledExactlyOnceWith(
       supabase.client,
       "u1",
-      TAICredits.AI_SEARCH_ASK_AI_RESUME,
+      TAICredits.AI_SMART_SEARCH,
     );
     expect(generateText).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["job_digest", true, 0],
+    ["job_digest", false, 1],
+    ["job_digest_with_suggestions", true, 1],
+  ] as const)("on %s with a free search %s, charges %i times", async (type, free, charges) => {
+    supabase.queue("all_jobs", { data: [], error: null });
+    supabase.queue("user_info", { data: PROFILE, error: null });
+    supabase.queueRpc("claim_free_search", { data: free, error: null });
+    vi.mocked(rerankWithJev).mockResolvedValue({ reranked_job_ids: ["j1"], filtered_out_ids: [] });
+    vi.mocked(generateText).mockResolvedValue({ output: { reranked_jobs: [] } } as never);
+
+    await rerankJobsForUser(supabase.client, { userId: "u1", jobs: JOBS, type });
+
+    expect(deductUserCreditsHelper).toHaveBeenCalledTimes(charges);
+  });
+
+  it("charges nothing and keeps the free search when no job is kept", async () => {
+    supabase.queue("all_jobs", { data: [], error: null });
+    supabase.queue("user_info", { data: PROFILE, error: null });
+    vi.mocked(rerankWithJev).mockResolvedValue({ reranked_job_ids: [], filtered_out_ids: ["j1", "j2"] });
+
+    await rerankJobsForUser(supabase.client, { userId: "u1", jobs: JOBS, type: "job_digest" });
+
+    expect(deductUserCreditsHelper).not.toHaveBeenCalled();
+    expect(supabase.callsFor("claim_free_search")).toHaveLength(0);
+  });
+
+  it("charges for a second empty feed within a day", async () => {
+    supabase.queue("all_jobs", { data: [], error: null });
+    supabase.queue("user_info", { data: PROFILE, error: null });
+    supabase.queue("feed_advice", { data: { match_count: 0, updated_at: new Date().toISOString() }, error: null });
+    vi.mocked(rerankWithJev).mockResolvedValue({ reranked_job_ids: [], filtered_out_ids: ["j1", "j2"] });
+
+    await rerankJobsForUser(supabase.client, { userId: "u1", jobs: JOBS, type: "job_digest" });
+
+    expect(deductUserCreditsHelper).toHaveBeenCalledOnce();
   });
 
   it("adds reasons for the top jobs on a digest with suggestions", async () => {
@@ -164,7 +203,7 @@ describe("rerankSimilarJobs", () => {
     expect(deductUserCreditsHelper).toHaveBeenCalledExactlyOnceWith(
       supabase.client,
       "u1",
-      TAICredits.AI_SEARCH_ASK_AI_RESUME,
+      TAICredits.AI_SMART_SEARCH,
     );
   });
 });

@@ -1,7 +1,18 @@
+import { FEED_MATCH_COUNT, NEAR_MISS_SCORE, THIN_FEED_JOBS } from "@/helpers/jobs/feed-advice-view";
 import { SupabaseClient } from "@supabase/supabase-js";
 import { parseCurrencyCode, toIsoCurrency } from "@/helpers/currency/currencies";
 import { buildQuery } from "@/helpers/jobs/filterQueryBuilder";
 import { rerankJobsIfApplicable } from "@/helpers/jobs/ai-rerank-jobs";
+import { hasFreeSearch } from "@/helpers/ai/free-search";
+import {
+  applyLocationTiers,
+  locationMatchingEnabled,
+  matchJobsByLocation,
+  OPEN_APPLICATION,
+  type LocationMatch,
+  type LocationScope,
+  type LocationTier,
+} from "@/helpers/jobs/location-feed";
 import { getCutOffDate } from "@/utils/date";
 import { AllJobWithRelations, TAICredits } from "@/utils/types";
 import { Database } from "@/utils/types/database.types";
@@ -45,10 +56,21 @@ export type SearchJobsParams = {
   excludeJobIds?: string[] | null;
 };
 
+/** A job from a location-aware relevance search also says where it is (LM-REQ-030). */
+export type FeedJob = AllJobWithRelations & {
+  location_tier?: LocationTier;
+  distance_km?: number | null;
+};
+
+/** A location feed the rerank leaves shorter than this gets near-misses back. */
+const MIN_FEED_JOBS = THIN_FEED_JOBS;
+
 export type SearchJobsResult =
   | {
       ok: true;
-      data: AllJobWithRelations[];
+      data: FeedJob[];
+      /** How far the location search widened. Set only by user-embedding relevance searches with location matching on. */
+      locationScope?: LocationScope;
       totalCount: number;
       nextCursor: string | null;
       /** The relevance rerank failed, so `data` is in vector order. */
@@ -158,6 +180,9 @@ export async function searchJobs(
   let jobEmbedding = null;
   let userId;
   let aiCredits = 0;
+  let preferredLocations: string[] = [];
+  let experienceYears: number | null = null;
+  let jobTypes: string[] = [];
   let relevanceSearchType: RelevanceSearchType | null = null;
 
   if (sortBy === "relevance") {
@@ -199,7 +224,7 @@ export async function searchJobs(
     trace.stage = "fetch_user_embedding_and_credits";
     const { data: userData, error: userDataError } = await supabase
       .from("user_info")
-      .select("embedding_new, ai_credits")
+      .select("embedding_new, ai_credits, preferred_locations, experience_years, job_type, desired_roles")
       .eq("user_id", userId)
       .single();
 
@@ -210,7 +235,17 @@ export async function searchJobs(
       return { ok: false, status: 404, error: "User profile not found." };
     }
     aiCredits = userData.ai_credits;
+    // A first feed still owed for free needs no credits.
+    if (relevanceSearchType === "job_digest" && aiCredits < TAICredits.AI_SMART_SEARCH && (await hasFreeSearch(supabase, userId!))) {
+      aiCredits = TAICredits.AI_SMART_SEARCH;
+    }
     userEmbedding = userData.embedding_new;
+    preferredLocations = userData.preferred_locations ?? [];
+    experienceYears = userData.experience_years ?? null;
+    jobTypes = userData.job_type ?? [];
+    // Someone who names an internship as a wanted role takes internships, ticked or not.
+    const wantsInternship = userData.desired_roles?.some((role) => /\bintern(ship)?s?\b/i.test(role));
+    if (wantsInternship && jobTypes.length && !jobTypes.includes("Intern")) jobTypes = [...jobTypes, "Intern"];
 
     // Without its vector, a search matches nothing and would return every job.
     // An error, not an empty list: the feed worker saves what it gets.
@@ -227,19 +262,38 @@ export async function searchJobs(
     }
   }
 
-  if (
-    relevanceSearchType === "standard" &&
-    aiCredits < TAICredits.AI_SEARCH_ASK_AI_RESUME
-  ) {
-    return {
-      ok: false,
-      status: 402,
-      error: "Insufficient AI credits. Please navigate to dashboard to top up.",
-    };
-  }
-
   trace.stage = "resolve_salary_currency";
   const salaryCurrency = await resolveSalaryCurrency(supabase, user, params);
+
+  const createdAfter = params.createdSince
+    ? params.createdSince.toISOString()
+    : params.createdAfterDays
+      ? getCutOffDate(Number(params.createdAfterDays))
+      : null;
+
+  // The feed and the digest search only the user's places, near them, in their
+  // country, or remote for it (LM-REQ-020). An explicit location filter wins.
+  let locationMatch: LocationMatch | null = null;
+  if (
+    (relevanceSearchType === "job_digest" ||
+      relevanceSearchType === "job_digest_with_suggestions") &&
+    userEmbedding &&
+    !params.location &&
+    locationMatchingEnabled()
+  ) {
+    trace.stage = "match_jobs_by_location";
+    locationMatch = await matchJobsByLocation(
+      supabase as unknown as SupabaseClient,
+      preferredLocations,
+      {
+        embedding: userEmbedding,
+        matchCount: relevanceSearchType === "job_digest_with_suggestions" ? 50 : FEED_MATCH_COUNT,
+        minCreatedAt: createdAfter ?? new Date(0).toISOString(),
+        years: experienceYears,
+        jobTypes,
+      },
+    );
+  }
 
   trace.stage = "build_jobs_query";
   const { data, error, nextCursor, count, matchedJobIds } = await buildQuery(
@@ -264,14 +318,11 @@ export async function searchJobs(
       isFavoriteTabActive: params.tab === "saved",
       isAppliedJobsTabActive: params.tab === "applied",
       userEmbedding,
-      createdAfter: params.createdSince
-        ? params.createdSince.toISOString()
-        : params.createdAfterDays
-          ? getCutOffDate(Number(params.createdAfterDays))
-          : null,
+      createdAfter,
       excludeJobIds: params.excludeJobIds ?? null,
       jobEmbedding,
       relevanceSearchType,
+      presetMatchedJobIds: locationMatch?.ids ?? null,
     },
   );
 
@@ -281,7 +332,7 @@ export async function searchJobs(
 
   // only used if relevanceSearchType is job_digest, similar_jobs or job_digest_with_suggestions.
   trace.stage = "rerank_jobs";
-  const { initialJobs, totalCount, rerankFailed } = await rerankJobsIfApplicable(supabase, {
+  const { initialJobs, totalCount, rerankFailed, checkedCount, jobScores } = await rerankJobsIfApplicable(supabase, {
     initialJobs: data,
     initialCount: count,
     userId,
@@ -292,11 +343,39 @@ export async function searchJobs(
     cursor: params.cursor,
   });
 
+  // After the rerank, so the order by place does not depend on the AI (LM-REQ-025).
+  let jobs: FeedJob[] = initialJobs;
+  let restored = 0;
+  if (locationMatch) {
+    trace.stage = "sort_jobs_by_location";
+    // The rerank can reject nearly every job in a place. A feed that short gets
+    // its best near-misses back, below what it kept; clearly poor fits stay out.
+    // So do open applications: asking for nothing, they score well on anything.
+    const kept = new Set(initialJobs.map((job) => job.id));
+    const rejected = (data as FeedJob[])
+      .filter((job) => !kept.has(job.id) && (jobScores?.[job.id] ?? 0) >= NEAR_MISS_SCORE && !OPEN_APPLICATION.test(job.job_name ?? ""))
+      .sort((a, b) => jobScores![b.id] - jobScores![a.id])
+      .slice(0, Math.max(0, MIN_FEED_JOBS - initialJobs.length));
+    restored = rejected.length;
+    jobs = await applyLocationTiers(
+      supabase as unknown as SupabaseClient,
+      [...initialJobs, ...rejected],
+      locationMatch.context,
+      { checkedCount: restored ? initialJobs.length : checkedCount, scores: jobScores },
+    );
+  }
+  const searchedByLocation =
+    relevanceSearchType === "job_digest" ||
+    relevanceSearchType === "job_digest_with_suggestions";
+
   return {
     ok: true,
-    data: initialJobs,
-    totalCount,
+    data: jobs,
+    totalCount: totalCount + restored,
     nextCursor,
+    ...(searchedByLocation && locationMatchingEnabled()
+      ? { locationScope: locationMatch?.scope ?? ("none" as const) }
+      : {}),
     ...(rerankFailed ? { rerankFailed } : {}),
   };
 }

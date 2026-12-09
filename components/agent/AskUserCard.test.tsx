@@ -145,6 +145,20 @@ describe("AskUserCard location questions", () => {
     expect(onComplete).toHaveBeenCalledWith({ answers: [{ selected: [], locations: ["Bengaluru", "Remote"] }] });
   });
 
+  it("starts with the place read from the resume, which the user can send as it is", async () => {
+    const place = "Stockton, California, United States";
+    render(<AskUserCard input={LOCATIONS} startingLocation={place} onComplete={onComplete} />);
+
+    await userEvent.click(screen.getByRole("button", { name: "Send answer" }));
+
+    expect(onComplete).toHaveBeenCalledWith({ answers: [{ selected: [], locations: [place] }] });
+  });
+
+  it("starts empty without a resume place", () => {
+    render(<AskUserCard input={LOCATIONS} startingLocation={null} onComplete={onComplete} />);
+    expect(screen.getByRole("button", { name: "Send answer" })).toBeDisabled();
+  });
+
   it("is always multi-select, even when the model leaves out multiSelect", async () => {
     render(
       <AskUserCard

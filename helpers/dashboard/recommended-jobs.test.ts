@@ -57,7 +57,7 @@ describe("loadRecommendedJobs", () => {
   it.each([
     ["pending", "not_run"],
     ["failed", "failed"],
-    ["completed", "ready"],
+    ["completed", "no_matches"],
   ] as const)("reads an empty feed with status %s as %s", async (status, state) => {
     const { ctx } = setup({ data: [], error: null });
     const result = await loadRecommendedJobs(ctx, {

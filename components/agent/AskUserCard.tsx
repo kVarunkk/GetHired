@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useState } from "react";
+import { usePathname } from "next/navigation";
 import { Check, MessageCircleQuestion } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -64,6 +65,8 @@ function QuestionField({
   disabled: boolean;
 }) {
   const id = useId();
+  // A recruiter's places are a job's or a search's, which are city names.
+  const detailedPlaces = !usePathname()?.startsWith("/company");
   const options = q.options ?? [];
   const labelId = `${id}-question`;
 
@@ -104,6 +107,7 @@ function QuestionField({
       <div className="flex flex-col gap-2">
         {header}
         <LocationSearchSelect
+          detailed={detailedPlaces}
           name="locations"
           ariaLabelledBy={labelId}
           initialLocations={draft.locations}
@@ -219,12 +223,20 @@ function QuestionField({
 export default function AskUserCard({
   input,
   onComplete,
+  startingLocation = null,
 }: {
   input: AskUserInput;
   onComplete?: (output: AskUserOutput) => void;
+  /** A place from the app's own list that the first location question starts with. The user can remove it. */
+  startingLocation?: string | null;
 }) {
   const { questions } = input;
-  const [drafts, setDrafts] = useState<Draft[]>(() => questions.map(() => EMPTY_DRAFT));
+  const [drafts, setDrafts] = useState<Draft[]>(() => {
+    const first = questions.findIndex(isLocationQuestion);
+    return questions.map((_, i) =>
+      i === first && startingLocation ? { ...EMPTY_DRAFT, locations: [startingLocation] } : EMPTY_DRAFT,
+    );
+  });
   const disabled = !onComplete;
   const answers = drafts.map(toAnswer);
   // A blank optional question is fine, but a number that wouldn't be saved isn't dropped silently,

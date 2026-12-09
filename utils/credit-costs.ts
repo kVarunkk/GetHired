@@ -33,8 +33,8 @@ export const APPLICANT_CREDIT_COSTS: CreditCost[] = [
   },
   {
     feature: "AI Smart Search",
-    detail: "Find suitable jobs or companies, and similar jobs.",
-    cost: credits(TAICredits.AI_SEARCH_ASK_AI_RESUME, "per search"),
+    detail: "Find suitable jobs or companies, and similar jobs. Your first job feed is free.",
+    cost: credits(TAICredits.AI_SMART_SEARCH, "per search"),
   },
   {
     feature: "Job search by description",

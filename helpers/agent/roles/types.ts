@@ -2,7 +2,7 @@ import type { SupabaseClient, User } from "@supabase/supabase-js";
 import type { ToolSet } from "ai";
 import type { Database } from "@/utils/types/database.types";
 import type { MyCompany } from "@/helpers/companies/get-my-company";
-import type { ToolApprovalFn } from "../approval";
+import type { RoleApprovalFn } from "../approval";
 import type { AgentPromptMemory } from "../system-prompt";
 
 export type AgentRoleId = "applicant" | "company";
@@ -18,6 +18,8 @@ export type AgentRoleToolContext = {
   requestText?: string;
   /** Everything the user typed in this chat (`chatUserText`). */
   userText?: string;
+  /** What the user answered on question cards in this chat (`chatCardAnswers`). */
+  cardAnswers?: string;
 };
 
 export type PromptInput = {
@@ -47,7 +49,7 @@ export type AgentRole = {
     company: MyCompany | null;
   }): Promise<(input: PromptInput) => string>;
   createTools(ctx: AgentRoleToolContext): ToolSet;
-  toolApproval: ToolApprovalFn;
+  toolApproval: RoleApprovalFn;
   /**
    * Tools that finish a task worth asking about: one that runs without an
    * error lets the server add the survey card (AF-REQ-011). Not part of the

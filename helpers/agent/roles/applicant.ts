@@ -1,4 +1,4 @@
-import { agentToolApproval } from "../approval";
+import { applicantToolApproval } from "../applicant-approval";
 import { AGENT_CONTENT_FILTER_MESSAGE, AGENT_DAILY_MESSAGE_CAP } from "../config";
 import { loadPromptProfile } from "../persistence";
 import { buildSystemPrompt } from "../system-prompt";
@@ -15,7 +15,7 @@ export const applicantRole: AgentRole = {
     const profile = await loadPromptProfile(supabase, user.id);
     return ({ memories, now, summary }) => buildSystemPrompt({ profile, memories, now, summary });
   },
-  createTools: ({ supabase, user, sessionId, requestText, userText }) =>
+  createTools: ({ supabase, user, sessionId, requestText, userText, cardAnswers }) =>
     createChatTools({
       supabase,
       user,
@@ -23,7 +23,8 @@ export const applicantRole: AgentRole = {
       surface: "agent",
       requestText: requestText ?? "",
       userText: userText ?? "",
+      cardAnswers: cardAnswers ?? "",
     }),
-  toolApproval: agentToolApproval,
+  toolApproval: applicantToolApproval,
   feedbackMilestones: ["submitApplication", "improveResume", "completeOnboarding", "updateMyPreferences"],
 };

@@ -23,7 +23,7 @@ export async function GET() {
       .from("user_info")
       .select("full_name, email")
       .eq("filled", true)
-      .lt("ai_credits", TAICredits.AI_SEARCH_ASK_AI_RESUME);
+      .lt("ai_credits", TAICredits.AI_SMART_SEARCH);
 
     if (userError || !users || users.length === 0) {
       await sendEmailForStatusUpdate("RECHARGE CRON: No eligible users found.");

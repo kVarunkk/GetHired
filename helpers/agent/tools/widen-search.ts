@@ -3,8 +3,10 @@
  * (agent chat review 2026-11-14/15, problem 3). Left to itself, the model
  * dropped every filter and showed the newest jobs of any kind. The tools
  * instead relax filters in a fixed order and stop at the first step that
- * finds jobs. They never drop the role keywords, the location or the
- * company: those change what the user asked for, so the model asks first.
+ * finds jobs. They never drop the role keywords, the location, the company,
+ * the job type or the visa requirement: those change what the user asked for,
+ * or what they can take, so the model asks first. (An internship search
+ * widened into senior full-time roles: agent chat review 2026-12-03.)
  *
  * Agent chat review 2026-11-20: the steps add up, so a search blocked only
  * by the visa filter also lost its salary and the user was told so
@@ -32,9 +34,7 @@ export type WidenableFilters = {
 export type WidenStepName =
   | "postedWithinDays"
   | "minSalary"
-  | "visaRequirements"
   | "platforms"
-  | "jobTypes"
   | "experience";
 
 /** Years added to each end of the experience range by the last step. */
@@ -59,9 +59,7 @@ export const experienceWidenYears = (filters: WidenableFilters) =>
 const FILTER_KEYS: Record<WidenStepName, (keyof WidenableFilters)[]> = {
   postedWithinDays: ["postedWithinDays"],
   minSalary: ["minSalary", "salaryCurrency"],
-  visaRequirements: ["visaRequirements"],
   platforms: ["platforms"],
-  jobTypes: ["jobTypes"],
   experience: ["minExperience", "maxExperience"],
 };
 
@@ -85,15 +83,11 @@ const isSet = (filters: WidenableFilters, name: WidenStepName) => {
   return Array.isArray(value) ? value.length > 0 : value !== undefined;
 };
 
-/** In order, least important to the user first. Keywords, locations and companies are never here. */
+/** In order, least important to the user first. */
 export const WIDEN_STEPS: readonly WidenStep[] = [
   { names: ["postedWithinDays"], apply: (f) => without(f, "postedWithinDays") },
   { names: ["minSalary"], apply: (f) => without(f, "minSalary", "salaryCurrency") },
-  {
-    names: ["visaRequirements", "platforms"],
-    apply: (f) => without(f, "visaRequirements", "platforms"),
-  },
-  { names: ["jobTypes"], apply: (f) => without(f, "jobTypes") },
+  { names: ["platforms"], apply: (f) => without(f, "platforms") },
   {
     // Widened, not removed: a fresher shown 4+ years roles is the problem
     // this module exists for.
@@ -196,9 +190,7 @@ const experienceRange = (filters: WidenableFilters) => {
 const DROPPED_LABELS: Record<WidenStepName, string> = {
   postedWithinDays: "the posting date",
   minSalary: "the minimum salary",
-  visaRequirements: "the visa requirement",
   platforms: "the job sources",
-  jobTypes: "the job type",
   experience: "the experience range",
 };
 
@@ -216,18 +208,61 @@ export const describeDropped = (dropped: WidenStepName[], searchedWith?: Widenab
 export const widenedMessage = (dropped: WidenStepName[], searchedWith?: WidenableFilters) =>
   `No jobs matched every filter. These jobs match after relaxing only ${describeDropped(dropped, searchedWith)}; every other filter still applies. Tell the user exactly what you relaxed before listing them.`;
 
-/** For a search that found a few jobs, and more after relaxing some filters. */
+/**
+ * What to say beside a job that only a relaxed search found. With one filter
+ * relaxed, that is what it misses; with several, it misses at least one.
+ */
+export function missNote(job: { experience?: string | null }, dropped: WidenStepName[]) {
+  const asks = dropped.includes("experience") && job.experience ? ` (asks for ${job.experience})` : "";
+  if (dropped.length > 1) return `may not match ${describeDropped(dropped)}${asks}`;
+  switch (dropped[0]) {
+    case "postedWithinDays":
+      return "posted earlier than asked";
+    case "minSalary":
+      return "doesn't show pay at your minimum salary";
+    case "platforms":
+      return "from another job source";
+    default:
+      return `outside the experience range searched${asks}`;
+  }
+}
+
+/**
+ * For a search that found a few jobs, and more after relaxing some filters.
+ * One list: kept apart, the extra jobs were left out of replies (agent chat
+ * review 2026-12-05).
+ */
 export const fewResultsMessage = (
   exactCount: number,
   dropped: WidenStepName[],
   searchedWith?: WidenableFilters,
 ) =>
-  `Only ${exactCount} ${exactCount === 1 ? "job matches" : "jobs match"} every filter (jobs). The jobs in moreAfterRelaxing.jobs match after relaxing only ${describeDropped(dropped, searchedWith)}. List the exact matches first, then the others under a note saying what they don't meet. Later pages of those need moreAfterRelaxing.searchedWith and its nextCursor.`;
+  `Only ${exactCount} ${exactCount === 1 ? "job matches" : "jobs match"} every filter. jobs holds ${exactCount === 1 ? "it" : "them"} first, then jobs marked misses, found by relaxing only ${describeDropped(dropped, searchedWith)}. List every job in jobs: the unmarked ones first, then the marked ones under a note saying what they miss. totalCount counts only the exact matches. More pages of the marked ones need moreAfterRelaxing.searchedWith and its nextCursor.`;
 
-/** For a search that still found nothing: what the model does next. */
-export const stillEmptyMessage = (dropped: WidenStepName[]) =>
-  `${
-    dropped.length > 0
-      ? `No jobs found, even after relaxing ${describeDropped(dropped)}.`
-      : "No jobs found."
-  } Don't search again without job-title keywords. Tell the user, and offer related job titles or other locations. Ask before searching another location or role.`;
+/** What a search that stayed empty had already relaxed, and so isn't worth offering. */
+const alreadyTried = (dropped: WidenStepName[], searchedWith?: WidenableFilters) => {
+  const removed = dropped.filter((name) => name !== "experience").map((name) => DROPPED_LABELS[name]);
+  const widened = dropped.includes("experience");
+  if (removed.length === 0 && !widened) return "No jobs found.";
+
+  const range = searchedWith ? ` to ${experienceRange(searchedWith)}` : "";
+  const tried = [
+    ...(removed.length ? [`${removed.join(" and ")} removed`] : []),
+    ...(widened ? [`the experience range widened${range}`] : []),
+  ].join(", and ");
+  const dontOffer = [
+    ...(removed.length
+      ? [`Don't offer to remove or change ${removed.join(" or ")}, and don't give that as the reason.`]
+      : []),
+    ...(widened ? ["Don't offer that same experience widening again."] : []),
+  ].join(" ");
+  return `No jobs found, even with ${tried}. ${dontOffer}`;
+};
+
+/**
+ * For a search that still found nothing: what was already tried, and what the
+ * model does next. Without the first part it offered to remove the salary
+ * filter the tool had just removed (agent eval 2026-12-03).
+ */
+export const stillEmptyMessage = (dropped: WidenStepName[], searchedWith?: WidenableFilters) =>
+  `${alreadyTried(dropped, searchedWith)} Don't retry this search with other job titles, locations, job types or filters. Say in your reply text that nothing was found, before any question card, then offer a different job title, location or job type and ask which they want. If their message also asked for a separate search you haven't run yet, run that one.`;
