@@ -159,13 +159,16 @@ const draftError = (error: string) => (error === ALREADY_ONBOARDED_ERROR ? ALREA
 export function createOnboardingTools(ctx: AgentToolContext) {
   const { supabase } = ctx;
 
+  /** What the user typed or picked on a question card in this chat. */
+  const said = () => [ctx.userText, ctx.cardAnswers].filter(Boolean).join("\n");
+
   /** The input fields of a save that repeat an unconfirmed suggestion. */
   const unconfirmedIn = async (input: unknown) => {
     const patch = toProfileColumns((input ?? {}) as Record<string, unknown>);
     if (Object.keys(patch).length === 0) return [];
     try {
       const state = await loadOnboardingState({ supabase, userId: ctx.user.id });
-      return repeatedSuggestions(patch, state).map(fieldName);
+      return repeatedSuggestions(patch, state, said()).map(fieldName);
     } catch (error) {
       reportError("[ONBOARDING_SUGGESTION_CHECK_FAILED]:", error instanceof Error ? error.name : "unknown");
       // Not knowing, ask.

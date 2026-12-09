@@ -15,16 +15,34 @@ function isFromSuggestion(key: string, given: unknown, suggested: unknown) {
   return [given].flat().every((item) => known.has(normalise(key, item)));
 }
 
-/** The columns in `patch` that only repeat a suggestion the user hasn't confirmed. */
+/**
+ * The columns in `patch` that only repeat a suggestion the user hasn't confirmed.
+ * `said` is what they typed or picked on a question card in this chat: a text
+ * value or list they named there is confirmed, even though nothing saved it yet.
+ */
 export function repeatedSuggestions(
   patch: Record<string, unknown>,
   state: { draft: Record<string, unknown>; suggested: readonly string[] },
+  said = "",
 ) {
   const unconfirmed = new Set(state.suggested);
   // A suggested country belongs to the suggested number.
   if (unconfirmed.has("phone")) unconfirmed.add("phone_country");
   return Object.keys(patch).filter(
-    (key) => unconfirmed.has(key) && isFromSuggestion(key, patch[key], state.draft[key]),
+    (key) =>
+      unconfirmed.has(key) &&
+      isFromSuggestion(key, patch[key], state.draft[key]) &&
+      !isSaid(patch[key], said),
+  );
+}
+
+/** Whether every item is text the user wrote or picked. Numbers are never settled this way. */
+function isSaid(value: unknown, said: string) {
+  const items = [value].flat();
+  return (
+    said !== "" &&
+    items.length > 0 &&
+    items.every((item) => typeof item === "string" && item.trim() !== "" && mentions(said, item.trim()))
   );
 }
 

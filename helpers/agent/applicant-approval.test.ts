@@ -126,6 +126,22 @@ describe("applicantToolApproval: skills the user didn't give", () => {
     expect(request(result)).not.toContain("check them");
   });
 
+  it("asks again for a suggestion the user hasn't picked or typed", async () => {
+    queueOnboardingRead(supabase, { row: onboardingRow({ draft: { top_skills: ["Excel"] }, suggested: ["top_skills"] }), resumes: [RESUME] });
+    const result = await ask("saveOnboardingProgress", { topSkills: ["Excel"] }, "Analyst roles");
+
+    expect(request(result)).toContain("haven't confirmed");
+  });
+
+  it("doesn't ask again for a suggestion the user picked on a question card", async () => {
+    queueOnboardingRead(supabase, { row: onboardingRow({ draft: { top_skills: ["Excel"] }, suggested: ["top_skills"] }), resumes: [RESUME] });
+    queueOnboardingRead(supabase, { row: onboardingRow({ draft: { top_skills: ["Excel"] }, suggested: ["top_skills"] }), resumes: [RESUME] });
+    queueOnboardingWrite(supabase);
+    const result = await ask("saveOnboardingProgress", { topSkills: ["Excel"] }, "Analyst roles", "Excel");
+
+    expect(request(result)).toBe("[]");
+  });
+
   it("saves them to the draft without a card", async () => {
     // The suggestion check and the write each read.
     queueOnboardingRead(supabase, { row: onboardingRow({ draft: {}, suggested: [] }), resumes: [RESUME] });

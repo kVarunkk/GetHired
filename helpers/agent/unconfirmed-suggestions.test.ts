@@ -19,6 +19,17 @@ describe("repeatedSuggestions", () => {
   it("leaves confirmed values alone", () => {
     expect(repeatedSuggestions({ github_url: "https://github.com/a" }, state)).toEqual([]);
   });
+
+  it("counts a list the user picked on a question card as confirmed", () => {
+    const picked = ["Java", "Go"].join(", ");
+    expect(repeatedSuggestions({ top_skills: ["Java", "Go"] }, state, picked)).toEqual([]);
+    // One they didn't pick still needs a look.
+    expect(repeatedSuggestions({ top_skills: ["Java", "Go"] }, state, "Java")).toEqual(["top_skills"]);
+  });
+
+  it("still holds a number the user didn't give", () => {
+    expect(repeatedSuggestions({ phone: "+919876543210" }, state, "Java")).toEqual(["phone"]);
+  });
 });
 
 describe("unsaidSkills", () => {
