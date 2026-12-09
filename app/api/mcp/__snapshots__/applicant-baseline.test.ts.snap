@@ -183,7 +183,7 @@ exports[`applicant MCP baseline > tools/list for an applicant 1`] = `
       "readOnlyHint": true,
       "title": "Search jobs",
     },
-    "description": "Search GetHired's job listings with structured filters. Free. Returns compact jobs with ids; use nextCursor to page. Needs keywords or companies unless anyRole is set. When nothing matches every filter, it relaxes the posting date, salary, visa and sources, job type, then experience, in that order, keeps every filter the jobs didn't need, and never relaxes the keywords, locations or companies, or an experience level the user named: the result's widened says what was relaxed, and later pages need the filters in widened.searchedWith. When only a few jobs match and there is no next page, moreAfterRelaxing adds jobs that miss some filters.",
+    "description": "Search GetHired's job listings with structured filters. Free. Returns compact jobs with ids; use nextCursor to page. Needs keywords or companies unless anyRole is set. When nothing matches every filter, it relaxes the posting date, salary, sources, then experience, in that order, keeps every filter the jobs didn't need, and never relaxes the keywords, locations, companies, job types or visa requirement, or an experience level the user named: the result's widened says what was relaxed, and later pages need the filters in widened.searchedWith. When only a few jobs match and there is no next page, jobs also holds ones that miss some filters, each marked misses, and moreAfterRelaxing says what was relaxed to find them. A search that still finds nothing is final: don't call it again with other titles, locations, job types or filters until the user agrees. A different search they asked for in the same message still runs.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -349,6 +349,10 @@ exports[`applicant MCP baseline > tools/list for an applicant 1`] = `
                 },
                 "type": "array",
               },
+              "misses": {
+                "description": "Set on a job that only a relaxed search found: what it doesn't match.",
+                "type": "string",
+              },
               "postedAt": {
                 "type": [
                   "string",
@@ -394,85 +398,12 @@ exports[`applicant MCP baseline > tools/list for an applicant 1`] = `
         },
         "moreAfterRelaxing": {
           "additionalProperties": true,
-          "description": "Set when only a few jobs matched every filter. List the exact matches first, then these, saying which filters they don't meet.",
+          "description": "Set when only a few jobs matched every filter, and jobs also holds some that miss a filter. List the unmarked ones first, then those marked misses, saying what they miss. totalCount counts only the unmarked ones.",
           "properties": {
             "dropped": {
-              "description": "The filters these extra jobs don't meet.",
+              "description": "The filters relaxed to find the jobs marked misses.",
               "items": {
                 "type": "string",
-              },
-              "type": "array",
-            },
-            "jobs": {
-              "description": "Jobs beyond the exact matches in jobs.",
-              "items": {
-                "additionalProperties": true,
-                "properties": {
-                  "company": {
-                    "type": [
-                      "string",
-                      "null",
-                    ],
-                  },
-                  "experience": {
-                    "description": "The experience the posting asks for, as it gives it.",
-                    "type": [
-                      "string",
-                      "null",
-                    ],
-                  },
-                  "id": {
-                    "description": "The job id, for get_job_details, favorite_job and the other job tools.",
-                    "type": "string",
-                  },
-                  "jobType": {
-                    "type": [
-                      "string",
-                      "null",
-                    ],
-                  },
-                  "locations": {
-                    "items": {
-                      "type": "string",
-                    },
-                    "type": "array",
-                  },
-                  "postedAt": {
-                    "type": [
-                      "string",
-                      "null",
-                    ],
-                  },
-                  "salary": {
-                    "description": "The salary range as the posting gives it.",
-                    "type": [
-                      "string",
-                      "null",
-                    ],
-                  },
-                  "title": {
-                    "type": [
-                      "string",
-                      "null",
-                    ],
-                  },
-                  "url": {
-                    "description": "The job's page on GetHired.",
-                    "type": "string",
-                  },
-                },
-                "required": [
-                  "id",
-                  "title",
-                  "company",
-                  "locations",
-                  "salary",
-                  "jobType",
-                  "experience",
-                  "postedAt",
-                  "url",
-                ],
-                "type": "object",
               },
               "type": "array",
             },
@@ -485,14 +416,13 @@ exports[`applicant MCP baseline > tools/list for an applicant 1`] = `
             },
             "searchedWith": {
               "additionalProperties": {},
-              "description": "The filters the extra jobs match. Send them with nextCursor for more of them.",
+              "description": "The filters the marked jobs match. Send them with nextCursor for more of them.",
               "type": "object",
             },
           },
           "required": [
             "dropped",
             "searchedWith",
-            "jobs",
             "nextCursor",
           ],
           "type": "object",
@@ -616,6 +546,10 @@ exports[`applicant MCP baseline > tools/list for an applicant 1`] = `
                 },
                 "type": "array",
               },
+              "misses": {
+                "description": "Set on a job that only a relaxed search found: what it doesn't match.",
+                "type": "string",
+              },
               "postedAt": {
                 "type": [
                   "string",
@@ -661,85 +595,12 @@ exports[`applicant MCP baseline > tools/list for an applicant 1`] = `
         },
         "moreAfterRelaxing": {
           "additionalProperties": true,
-          "description": "Set when only a few jobs matched every filter. List the exact matches first, then these, saying which filters they don't meet.",
+          "description": "Set when only a few jobs matched every filter, and jobs also holds some that miss a filter. List the unmarked ones first, then those marked misses, saying what they miss. totalCount counts only the unmarked ones.",
           "properties": {
             "dropped": {
-              "description": "The filters these extra jobs don't meet.",
+              "description": "The filters relaxed to find the jobs marked misses.",
               "items": {
                 "type": "string",
-              },
-              "type": "array",
-            },
-            "jobs": {
-              "description": "Jobs beyond the exact matches in jobs.",
-              "items": {
-                "additionalProperties": true,
-                "properties": {
-                  "company": {
-                    "type": [
-                      "string",
-                      "null",
-                    ],
-                  },
-                  "experience": {
-                    "description": "The experience the posting asks for, as it gives it.",
-                    "type": [
-                      "string",
-                      "null",
-                    ],
-                  },
-                  "id": {
-                    "description": "The job id, for get_job_details, favorite_job and the other job tools.",
-                    "type": "string",
-                  },
-                  "jobType": {
-                    "type": [
-                      "string",
-                      "null",
-                    ],
-                  },
-                  "locations": {
-                    "items": {
-                      "type": "string",
-                    },
-                    "type": "array",
-                  },
-                  "postedAt": {
-                    "type": [
-                      "string",
-                      "null",
-                    ],
-                  },
-                  "salary": {
-                    "description": "The salary range as the posting gives it.",
-                    "type": [
-                      "string",
-                      "null",
-                    ],
-                  },
-                  "title": {
-                    "type": [
-                      "string",
-                      "null",
-                    ],
-                  },
-                  "url": {
-                    "description": "The job's page on GetHired.",
-                    "type": "string",
-                  },
-                },
-                "required": [
-                  "id",
-                  "title",
-                  "company",
-                  "locations",
-                  "salary",
-                  "jobType",
-                  "experience",
-                  "postedAt",
-                  "url",
-                ],
-                "type": "object",
               },
               "type": "array",
             },
@@ -752,14 +613,13 @@ exports[`applicant MCP baseline > tools/list for an applicant 1`] = `
             },
             "searchedWith": {
               "additionalProperties": {},
-              "description": "The filters the extra jobs match. Send them with nextCursor for more of them.",
+              "description": "The filters the marked jobs match. Send them with nextCursor for more of them.",
               "type": "object",
             },
           },
           "required": [
             "dropped",
             "searchedWith",
-            "jobs",
             "nextCursor",
           ],
           "type": "object",
@@ -820,7 +680,7 @@ exports[`applicant MCP baseline > tools/list for an applicant 1`] = `
       "readOnlyHint": true,
       "title": "Jobs matched to me",
     },
-    "description": "Find jobs matched to the user's profile and primary resume, best matches first. Needs at least 5 AI credits but does not spend them.",
+    "description": "Find jobs matched to the user's profile and primary resume, best matches first. Free: it reads the saved matches.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -985,6 +845,10 @@ exports[`applicant MCP baseline > tools/list for an applicant 1`] = `
                 },
                 "type": "array",
               },
+              "misses": {
+                "description": "Set on a job that only a relaxed search found: what it doesn't match.",
+                "type": "string",
+              },
               "postedAt": {
                 "type": [
                   "string",
@@ -1056,7 +920,7 @@ exports[`applicant MCP baseline > tools/list for an applicant 1`] = `
       "readOnlyHint": true,
       "title": "Similar jobs",
     },
-    "description": "Find jobs similar to a given job, most similar first. Returns compact jobs (id, title, company, locations, salary, job type, experience, posted date and link) with totalCount. May spend 5 AI credits to re-rank the results with AI when the user has enough credits.",
+    "description": "Find jobs similar to a given job, most similar first. Returns compact jobs (id, title, company, locations, salary, job type, experience, posted date and link) with totalCount. May spend 3 AI credits to re-rank the results with AI when the user has enough credits.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -1113,6 +977,10 @@ exports[`applicant MCP baseline > tools/list for an applicant 1`] = `
                   "type": "string",
                 },
                 "type": "array",
+              },
+              "misses": {
+                "description": "Set on a job that only a relaxed search found: what it doesn't match.",
+                "type": "string",
               },
               "postedAt": {
                 "type": [
@@ -1248,6 +1116,10 @@ exports[`applicant MCP baseline > tools/list for an applicant 1`] = `
           },
           "type": "array",
         },
+        "misses": {
+          "description": "Set on a job that only a relaxed search found: what it doesn't match.",
+          "type": "string",
+        },
         "platform": {
           "description": "Where the job was found; gethired for jobs posted on GetHired.",
           "type": [
@@ -1370,6 +1242,10 @@ exports[`applicant MCP baseline > tools/list for an applicant 1`] = `
                   "type": "string",
                 },
                 "type": "array",
+              },
+              "misses": {
+                "description": "Set on a job that only a relaxed search found: what it doesn't match.",
+                "type": "string",
               },
               "postedAt": {
                 "type": [
@@ -2860,7 +2736,7 @@ exports[`applicant MCP baseline > tools/list for an applicant 1`] = `
         "preferredLocations": {
           "description": "Where the user wants to work, e.g. ['Remote', 'Bengaluru']. City names are saved in their standard spelling. Replaces the saved list.",
           "items": {
-            "maxLength": 60,
+            "maxLength": 100,
             "minLength": 1,
             "type": "string",
           },
@@ -3150,7 +3026,7 @@ exports[`applicant MCP baseline > tools/list for an applicant 1`] = `
         "preferredLocations": {
           "description": "Where the user wants to work, e.g. ['Remote', 'Bengaluru']. City names are saved in their standard spelling.",
           "items": {
-            "maxLength": 60,
+            "maxLength": 100,
             "minLength": 1,
             "type": "string",
           },
@@ -3347,7 +3223,7 @@ exports[`applicant MCP baseline > tools/list for an applicant 1`] = `
         "preferredLocations": {
           "description": "Where the user wants to work, e.g. ['Remote', 'Bengaluru']. City names are saved in their standard spelling.",
           "items": {
-            "maxLength": 60,
+            "maxLength": 100,
             "minLength": 1,
             "type": "string",
           },
@@ -5213,6 +5089,10 @@ exports[`applicant MCP baseline > tools/list for an applicant 1`] = `
                     "type": "string",
                   },
                   "type": "array",
+                },
+                "misses": {
+                  "description": "Set on a job that only a relaxed search found: what it doesn't match.",
+                  "type": "string",
                 },
                 "postedAt": {
                   "type": [

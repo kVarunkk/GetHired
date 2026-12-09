@@ -36,6 +36,15 @@ function EmptyState({ state }: { state: Recommended["state"] }) {
         .
       </>
     ),
+    no_matches: (
+      <>
+        Not many openings match your profile right now.{" "}
+        <Link className={linkClass} href={MATCHES_PATH}>
+          See what would help
+        </Link>
+        .
+      </>
+    ),
     ready: (
       <>
         You&apos;ve applied to or saved all your top matches.{" "}

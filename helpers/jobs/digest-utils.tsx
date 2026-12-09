@@ -27,7 +27,7 @@ export async function getAllDigestUsers() {
     )
     .neq("full_name", null)
     .eq("filled", true)
-    .gte("ai_credits", TAICredits.AI_SEARCH_ASK_AI_RESUME)
+    .gte("ai_credits", TAICredits.AI_SMART_SEARCH)
     .eq("is_job_digest_active", true)
     .lt("created_at", threeDaysAgoISO);
 
@@ -45,7 +45,7 @@ export async function processUserDigest(user: RelevanceJobMessage["message"]) {
 
   try {
     if (
-      user.ai_credits < TAICredits.AI_SEARCH_ASK_AI_RESUME &&
+      user.ai_credits < TAICredits.AI_SMART_SEARCH &&
       user.email &&
       user.full_name
     ) {

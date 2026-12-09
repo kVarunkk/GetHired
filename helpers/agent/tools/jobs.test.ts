@@ -6,6 +6,7 @@ import { searchJobs } from "@/helpers/jobs/search-jobs";
 import { parseJobQuery } from "@/helpers/jobs/parse-job-query";
 import { eventCaptureServer } from "@/helpers/posthog/EventCaptureServer";
 import { flushAfter } from "@/test/utils/after";
+import { platformsArray } from "@/utils/platforms";
 
 vi.mock("@/helpers/jobs/search-jobs", () => ({ searchJobs: vi.fn() }));
 vi.mock("@/helpers/jobs/parse-job-query", () => ({ parseJobQuery: vi.fn() }));
@@ -184,6 +185,8 @@ describe("searchJobs tool", () => {
 // Trace 95571a1f and test session edf8278a turns 2 and 6: "show more remote
 // jobs" answered with every job of every kind.
 describe("anyRole in the chat", () => {
+  const readsOfDesiredRoles = () =>
+    supabase.callsFor("user_info").filter((call) => call.chain.some((m) => m.args[0] === "desired_roles"));
   const chatTools = (requestText: string) => createJobTools(toolContext(supabase.client, { requestText }));
 
   it("refuses anyRole when the user didn't ask for any role and has desired roles", async () => {
@@ -200,14 +203,14 @@ describe("anyRole in the chat", () => {
     expect(searchJobs).not.toHaveBeenCalled();
   });
 
-  it("allows it when the user asked for any role, without reading the profile", async () => {
+  it("allows it when the user asked for any role, without reading the desired roles", async () => {
     await execTool(chatTools("show me any remote job, the role doesn't matter").searchJobs, {
       anyRole: true,
       locations: ["Remote"],
     });
 
     expect(searchJobs).toHaveBeenCalledOnce();
-    expect(supabase.callsFor("user_info")).toHaveLength(0);
+    expect(readsOfDesiredRoles()).toHaveLength(0);
   });
 
   it("allows it when the profile has no desired roles", async () => {
@@ -222,11 +225,12 @@ describe("anyRole in the chat", () => {
     await execTool(chatTools("show more remote jobs").searchJobs, { anyRole: true, keywords: ["ai engineer"] });
 
     expect(searchJobs).toHaveBeenCalledOnce();
-    expect(supabase.callsFor("user_info")).toHaveLength(0);
+    expect(readsOfDesiredRoles()).toHaveLength(0);
   });
 });
 
 describe("widening an empty search", () => {
+  const PLATFORM = platformsArray[0].value;
   const empty = { ok: true, data: [], totalCount: 0, nextCursor: null } as never;
   const found = { ok: true, data: [JOB], totalCount: 1, nextCursor: null } as never;
 
@@ -288,7 +292,7 @@ describe("widening an empty search", () => {
     });
     expect(result).toMatchObject({
       jobs: [],
-      message: expect.stringContaining("Don't search again without job-title keywords"),
+      message: expect.stringMatching(/^No jobs found, even with the posting date removed\..*Don't retry this search/),
     });
     expect(result).not.toHaveProperty("widened");
 
@@ -337,16 +341,16 @@ describe("widening an empty search", () => {
     expect(result).toMatchObject({ jobs: [COMPACT_JOB], widened: { dropped: ["postedWithinDays"] } });
   });
 
-  // Review 2026-11-20, turn 5: visa was the blocker, but salary was dropped and reported.
+  // Review 2026-11-20, turn 5: a later filter was the blocker, but salary was dropped and reported.
   it("puts back the filters the jobs didn't need, and reports only the rest", async () => {
-    vi.mocked(searchJobs).mockImplementation(async (_s, _u, params) => (params.visaRequirement ? empty : found));
+    vi.mocked(searchJobs).mockImplementation(async (_s, _u, params) => (params.platform ? empty : found));
 
     const result = await execTool(tools.searchJobs, {
       keywords: ["ai engineer"],
       locations: ["Remote", "India"],
       minSalary: 1500000,
       salaryCurrency: "INR",
-      visaRequirements: ["Will Sponsor"],
+      platforms: [PLATFORM],
     });
 
     expect(vi.mocked(searchJobs).mock.calls.at(-1)![2]).toEqual({
@@ -358,9 +362,26 @@ describe("widening an empty search", () => {
     });
     expect(result).toMatchObject({
       jobs: [COMPACT_JOB],
-      widened: { dropped: ["visaRequirements"], searchedWith: { minSalary: 1500000 } },
-      message: expect.stringContaining("relaxing only the visa requirement;"),
+      widened: { dropped: ["platforms"], searchedWith: { minSalary: 1500000 } },
+      message: expect.stringContaining("relaxing only the job sources;"),
     });
+  });
+
+  // Agent chat review 2026-12-03: an internship search came back with senior full-time roles.
+  it.each([
+    [{ jobTypes: ["Intern"] }, "jobType"],
+    [{ jobTypes: ["Fulltime"] }, "jobType"],
+    [{ jobTypes: ["Contract"] }, "jobType"],
+    [{ visaRequirements: ["Will Sponsor"] }, "visaRequirement"],
+  ])("never drops %o, even when nothing else matches", async (filter, param) => {
+    vi.mocked(searchJobs).mockResolvedValue(empty);
+
+    const result = await execTool(tools.searchJobs, { keywords: ["backend"], postedWithinDays: 7, ...filter });
+
+    const calls = vi.mocked(searchJobs).mock.calls.map(([, , params]) => params);
+    expect(calls).toHaveLength(2);
+    for (const params of calls) expect(params).toHaveProperty(param);
+    expect(result).toMatchObject({ jobs: [], message: expect.stringContaining("job types") });
   });
 
   it("widens a fresher's range by a year, and not at all when they named the level", async () => {
@@ -374,7 +395,7 @@ describe("widening an empty search", () => {
     const result = await execTool(leveled.searchJobs, { keywords: ["backend"], maxExperience: 1 });
 
     expect(searchJobs).toHaveBeenCalledOnce();
-    expect(result).toMatchObject({ jobs: [], message: expect.stringMatching(/^No jobs found\. Don't search again/) });
+    expect(result).toMatchObject({ jobs: [], message: expect.stringMatching(/^No jobs found\. Don't retry/) });
   });
 
   it("doesn't widen a search that found only a few when there's a next page", async () => {
@@ -386,7 +407,7 @@ describe("widening an empty search", () => {
   });
 
   // Trace 95571a1f: a salary floor left one job, since it hides every job without a salary.
-  it("adds relaxed jobs apart from the exact ones when only a few match", async () => {
+  it("adds relaxed jobs, marked, after the exact ones when only a few match", async () => {
     const other = { ...JOB, id: "22222222-2222-4222-8222-222222222222", job_name: "Backend Engineer" };
     vi.mocked(searchJobs).mockImplementation(
       async (_s, _u, params) =>
@@ -401,11 +422,11 @@ describe("widening an empty search", () => {
     const result = await execTool(tools.searchJobs, { keywords: ["backend"], minSalary: 1500000, salaryCurrency: "INR" });
 
     expect(result).toMatchObject({
-      jobs: [COMPACT_JOB],
+      jobs: [COMPACT_JOB, { id: other.id, title: "Backend Engineer", misses: "doesn't show pay at your minimum salary" }],
+      totalCount: 1,
       moreAfterRelaxing: {
         dropped: ["minSalary"],
         searchedWith: { keywords: ["backend"] },
-        jobs: [{ id: other.id, title: "Backend Engineer" }],
         nextCursor: "more",
       },
       message: expect.stringMatching(/^Only 1 job matches every filter/),
@@ -521,7 +542,7 @@ describe("findRelevantJobs tool", () => {
     });
 
     expect(supabase.callsFor("user_info")[0].chain).toEqual([
-      { method: "select", args: ["embedding_new, filled, relevant_jobs_update_status, relevance_started_at, updated_at"] },
+      { method: "select", args: ["embedding_new, filled, relevant_jobs_update_status, relevance_started_at, updated_at, experience_years"] },
       { method: "eq", args: ["user_id", "u1"] },
       { method: "maybeSingle", args: [] },
     ]);
@@ -601,6 +622,25 @@ describe("findRelevantJobs tool for an onboarded user", () => {
     supabase.queue("user_relevant_jobs", { data: null, count: 40, error: null });
 
     expect(await execTool(tools.findRelevantJobs, {})).toMatchObject({ jobs: [COMPACT_JOB] });
+  });
+
+  it("marks the matches that ask far more experience than the user has", async () => {
+    supabase.queue("user_info", { data: { ...onboarded("completed"), experience_years: 5 }, error: null });
+    supabase.queue("user_relevant_jobs", { data: null, count: 40, error: null });
+    vi.mocked(searchJobs).mockResolvedValueOnce({
+      ok: true,
+      data: [
+        { id: "senior", experience_min: 12 },
+        { id: "reachable", experience_min: 6 },
+      ],
+      totalCount: 2,
+    } as never);
+
+    const result = (await execTool(tools.findRelevantJobs, {})) as { jobs: object[]; message: string };
+
+    expect(result.jobs[0]).toMatchObject({ experienceGap: expect.stringContaining("12+ years") });
+    expect(result.jobs[1]).not.toHaveProperty("experienceGap");
+    expect(result.message).toContain("experienceGap");
   });
 
   it("still searches an empty feed once generation completed", async () => {
@@ -818,5 +858,128 @@ describe("empty location searches (REQ-024)", () => {
     await flushAfter();
 
     expect(eventCaptureServer).not.toHaveBeenCalled();
+  });
+});
+
+// Session 77ce8940: a full-time profile, no job type on the search, an internship listed.
+describe("the profile's job types", () => {
+  const chat = (requestText: string, userText?: string) =>
+    createJobTools(toolContext(supabase.client, { requestText, userText })).searchJobs;
+  const profile = (job_type: string[] | null) => supabase.queue("user_info", { data: { job_type }, error: null });
+
+  it("fills them into a chat search that names none, and says so", async () => {
+    profile(["Fulltime"]);
+
+    const result = await execTool(chat("show ai engineering jobs"), { keywords: ["ai engineer"] });
+
+    expect(vi.mocked(searchJobs).mock.calls[0][2]).toMatchObject({ jobType: "Fulltime" });
+    expect(result).toMatchObject({ jobTypesFromProfile: ["Fulltime"] });
+  });
+
+  it("keeps the job types the search names, without reading the profile", async () => {
+    const result = await execTool(chat("show ai jobs"), { keywords: ["ai"], jobTypes: ["Contract"] });
+
+    expect(vi.mocked(searchJobs).mock.calls[0][2]).toMatchObject({ jobType: "Contract" });
+    expect(result).not.toHaveProperty("jobTypesFromProfile");
+  });
+
+  it.each([
+    ["any internships going?"],
+    ["freelance react work"],
+    ["part-time roles too"],
+    ["jobs of any job type"],
+  ])("leaves the search as it is after the user brought up a job type: %s", async (said) => {
+    const result = await execTool(chat("show more", `${said}
+show more`), { keywords: ["ai"] });
+
+    expect(vi.mocked(searchJobs).mock.calls[0][2]).not.toHaveProperty("jobType");
+    expect(result).not.toHaveProperty("jobTypesFromProfile");
+  });
+
+  it("doesn't mistake an international role for an internship", async () => {
+    profile(["Fulltime"]);
+
+    await execTool(chat("international sales jobs"), { keywords: ["sales"] });
+
+    expect(vi.mocked(searchJobs).mock.calls[0][2]).toMatchObject({ jobType: "Fulltime" });
+  });
+
+  it("adds no filter for a profile without job types", async () => {
+    profile([]);
+
+    await execTool(chat("show ai jobs"), { keywords: ["ai"] });
+
+    expect(vi.mocked(searchJobs).mock.calls[0][2]).not.toHaveProperty("jobType");
+  });
+
+  it("adds none outside the chat", async () => {
+    await execTool(tools.searchJobs, { keywords: ["ai"] });
+
+    expect(supabase.callsFor("user_info")).toHaveLength(0);
+  });
+});
+
+// Sessions 77ce8940 and 46a82ac2: asked for more, the minimum salary was dropped unsaid.
+describe("the profile's minimum salary", () => {
+  const chat = (requestText: string) => createJobTools(toolContext(supabase.client, { requestText })).searchJobs;
+  const profile = (row: Record<string, unknown> = {}) =>
+    supabase.queue("user_info", { data: { min_salary: 50000, salary_currency: "USD", ...row }, error: null });
+  const params = (call = 0) => vi.mocked(searchJobs).mock.calls[call][2];
+
+  it("fills it into a chat search that has none, and says how to page", async () => {
+    profile();
+
+    const result = await execTool(chat("show more ai jobs"), { keywords: ["ai"] });
+
+    expect(params()).toMatchObject({ minSalary: "50000", salaryCurrency: "USD" });
+    expect(result).toMatchObject({
+      salaryFromProfile: { minSalary: 50000, salaryCurrency: "USD" },
+      message: expect.stringContaining("salaryFromProfile"),
+    });
+  });
+
+  it("relaxes it when nothing meets it, and says so", async () => {
+    profile();
+    vi.mocked(searchJobs).mockImplementation((async (_client: unknown, _user: unknown, p: { minSalary?: string }) => {
+      const data = p.minSalary ? [] : [JOB];
+      return { ok: true, data, totalCount: data.length, nextCursor: null };
+    }) as never);
+
+    const result = await execTool(chat("show more ai jobs"), { keywords: ["ai"] });
+
+    expect(result).toMatchObject({ widened: { dropped: ["minSalary"] } });
+  });
+
+  it("keeps the salary the search names", async () => {
+    profile();
+
+    const result = await execTool(chat("show ai jobs"), { keywords: ["ai"], minSalary: 90000, salaryCurrency: "USD" });
+
+    expect(params()).toMatchObject({ minSalary: "90000" });
+    expect(result).not.toHaveProperty("salaryFromProfile");
+  });
+
+  it.each(["any salary is fine", "jobs above 20 LPA", "paid roles", "over $80k"])(
+    "adds none once the user brought up pay: %s",
+    async (said) => {
+      profile();
+
+      await execTool(chat(said), { keywords: ["ai"] });
+
+      expect(params()).not.toHaveProperty("minSalary");
+    },
+  );
+
+  it.each([
+    ["an internship search", { jobTypes: ["Intern"] }, {}],
+    ["an internship profile", {}, { job_type: ["Intern"] }],
+    ["a later page", { cursor: "next" }, {}],
+    ["a currency it can't read", {}, { salary_currency: "doubloons" }],
+  ])("adds none for %s", async (_name, input, row) => {
+    profile(row);
+
+    await execTool(chat("show me ai jobs"), { keywords: ["ai"], ...input });
+
+    expect(params()).not.toHaveProperty("minSalary");
   });
 });

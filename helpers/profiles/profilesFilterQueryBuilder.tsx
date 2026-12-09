@@ -252,7 +252,8 @@ export async function buildProfileQuery({
     }
     const locationsArray = parseMultiSelectParam(locations);
     if (locationsArray.length > 0) {
-      query = query.overlaps("preferred_locations", locationsArray);
+      // City names only: a saved value may add a state and country.
+      query = query.overlaps("preferred_cities", locationsArray);
     }
     if (minExperience) {
       query = query.gte("experience_years", parseInt(minExperience));

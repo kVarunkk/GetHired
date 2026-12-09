@@ -175,6 +175,9 @@ export enum TPaymentStatus {
 }
 
 export enum TAICredits {
+  /** The job feed, similar jobs and company matches. */
+  AI_SMART_SEARCH = 3,
+  /** Search by description, resume upload and application answers. */
   AI_SEARCH_ASK_AI_RESUME = 5,
   AI_SUMMARY = 2,
   JOB_APPLICATION = 1,
@@ -318,6 +321,8 @@ export type RerankResult = {
   filtered_out_ids: string[];
   /** Kept ids only; set in `relevant_profiles` mode. */
   scores?: Record<string, ProfileMatchScores>;
+  /** Every scored job, kept or not, 0 to about 4; set in the job digest modes. */
+  jobScores?: Record<string, number>;
 };
 
 export type RerankMode =

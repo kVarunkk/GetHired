@@ -6,7 +6,7 @@ import type { JobAlertTool } from "@/helpers/job-alerts/preview";
 import type { ResumeEditTool } from "@/helpers/resumes/preview-resume-edit";
 
 /** The agent tools whose approval card can carry a salary. */
-export const SALARY_APPROVAL_TOOLS = ["updateMyPreferences", "completeOnboarding"];
+export const SALARY_APPROVAL_TOOLS = ["updateMyPreferences", "saveOnboardingProgress", "completeOnboarding"];
 
 /** The tools whose approval card shows the form they save. */
 export const FORM_APPROVAL_TOOLS = ["createJobPost", "updateJobPost", "saveQuestionSet"];

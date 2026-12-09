@@ -30,6 +30,7 @@ import {
 import {
   FEW_RESULTS,
   fewResultsMessage,
+  missNote,
   hasRoleOrCompany,
   narrowWidened,
   stillEmptyMessage,
@@ -37,8 +38,9 @@ import {
   widenedSearches,
   type WidenStepName,
 } from "./widen-search";
-import { experienceFloor, needsProfileYears, resolveExperience } from "./experience-range";
-import { asksForAnyRole, namesExperienceLevel } from "./request-intent";
+import { experienceFloor, experienceGap, needsProfileYears, resolveExperience } from "./experience-range";
+import { asksForAnyRole, namesExperienceLevel, namesJobType, namesSalary } from "./request-intent";
+import { toIsoCurrency } from "@/helpers/currency/currencies";
 
 const PLATFORMS = platformsArray.map((platform) => platform.value) as [
   string,
@@ -185,6 +187,21 @@ function toJobList(result: SearchJobsResult) {
 
 const limitOrDefault = (limit?: number) => limit ?? AGENT_LIST_DEFAULT_LIMIT;
 
+const ABOVE_EXPERIENCE =
+  "Jobs with experienceGap ask for more experience than the user has. Whenever you list one, say beside it that it asks more than their years.";
+
+/** The first `limit` matches, with the ones asking too many years marked. */
+function matchList(result: SearchJobsResult, years: number | null | undefined, limit: number) {
+  const list = toJobList(result);
+  if (!result.ok || !("jobs" in list) || !list.jobs) return list;
+  const gaps = new Map(result.data.map((job) => [job.id, experienceGap(job.experience_min, years)]));
+  const jobs = list.jobs.slice(0, limit).map((job) => {
+    const gap = gaps.get(job.id);
+    return gap ? { ...job, experienceGap: gap } : job;
+  });
+  return { ...list, jobs, ...(jobs.some((job) => "experienceGap" in job) ? { message: ABOVE_EXPERIENCE } : {}) };
+}
+
 /**
  * The filters with the experience range in search terms (experience-range.ts).
  * The profile's years are read only for a min-only range, and at call time,
@@ -198,6 +215,63 @@ async function withUserExperience(ctx: AgentToolContext, filters: JobFilters): P
     .eq("user_id", ctx.user.id)
     .maybeSingle();
   return resolveExperience(filters, data?.experience_years ?? null);
+}
+
+/**
+ * The profile's job types and minimum salary, for the filters a chat search
+ * leaves out while the user never brought them up. The model left them out for
+ * a full-time user and listed an internship (session 77ce8940), and asked for
+ * more, dropped the minimum salary without saying so (46a82ac2). Filled in,
+ * the widening relaxes the salary when nothing meets it, and says so.
+ *
+ * No salary for internships, nor on a later page: its search may have relaxed it.
+ */
+async function profileFilters(ctx: AgentToolContext, filters: JobFilters, laterPage: boolean) {
+  const none: Pick<JobFilters, "jobTypes" | "minSalary" | "salaryCurrency"> = {};
+  if (ctx.requestText === undefined) return { jobTypes: none.jobTypes, salary: undefined };
+  const said = ctx.userText ?? ctx.requestText;
+  const wantsTypes = !filters.jobTypes?.length && !namesJobType(said);
+  const wantsSalary =
+    !laterPage && filters.minSalary === undefined && !filters.jobTypes?.includes("Intern") && !namesSalary(said);
+  if (!wantsTypes && !wantsSalary) return { jobTypes: none.jobTypes, salary: undefined };
+
+  const { data } = await ctx.supabase
+    .from("user_info")
+    .select("job_type, min_salary, salary_currency")
+    .eq("user_id", ctx.user.id)
+    .maybeSingle();
+  const parsed = jobFiltersInput.shape.jobTypes.safeParse(data?.job_type);
+  const jobTypes = wantsTypes && parsed.success && parsed.data?.length ? parsed.data : undefined;
+  const currency = toIsoCurrency(data?.salary_currency);
+  const internships = (jobTypes ?? filters.jobTypes)?.includes("Intern");
+  const salary =
+    wantsSalary && !internships && data?.min_salary && data.min_salary > 0 && currency
+      ? { minSalary: Math.round(data.min_salary), salaryCurrency: currency }
+      : undefined;
+  return { jobTypes, salary };
+}
+
+const SEND_SALARY =
+  "For the next page, send minSalary and salaryCurrency from salaryFromProfile along with nextCursor.";
+
+/** `searchWidening` over the profile's filters where they apply, saying so in the result. */
+async function searchWithWidening(
+  ctx: AgentToolContext,
+  toolName: string,
+  input: JobFilters,
+  extra: Partial<SearchJobsParams>,
+) {
+  const { jobTypes, salary } = await profileFilters(ctx, input, Boolean(extra.cursor));
+  const list = await searchWidening(ctx, toolName, { ...input, ...(jobTypes ? { jobTypes } : {}), ...salary }, extra);
+  if (!("jobs" in list)) return list;
+  // A widened or topped-up result already names the filters its later pages need.
+  const plainPage = salary && list.nextCursor && !("widened" in list) && !("moreAfterRelaxing" in list);
+  return {
+    ...list,
+    ...(jobTypes ? { jobTypesFromProfile: jobTypes } : {}),
+    ...(salary ? { salaryFromProfile: salary } : {}),
+    ...(plainPage ? { message: SEND_SALARY } : {}),
+  };
 }
 
 /**
@@ -230,12 +304,12 @@ const isFound = (list: JobList): list is FoundList => "jobs" in list && Array.is
  * Runs a search, and when a first page finds nothing, the widened searches
  * from widen-search.ts until one finds jobs, then puts back each relaxed
  * filter the jobs didn't need. A first page with only a few jobs and no next
- * page is widened too, and the extra jobs come apart from the exact ones
- * (`moreAfterRelaxing`). The result says what was relaxed (`widened`) or,
+ * page is widened too, and the extra jobs follow the exact ones in `jobs`,
+ * each marked `misses` (`moreAfterRelaxing` says what was relaxed). The result says what was relaxed (`widened`) or,
  * still empty, what the model should do instead of searching again without
  * keywords.
  */
-async function searchWithWidening(
+async function searchWidening(
   ctx: AgentToolContext,
   toolName: string,
   input: JobFilters,
@@ -266,22 +340,25 @@ async function searchWithWidening(
 
   const searches = widenedSearches(filters, { keepExperience });
   let dropped: WidenStepName[] = [];
+  let relaxedTo: JobFilters | undefined;
   for (const widened of searches) {
     const list = await search(widened.filters);
     if (!isFound(list)) return few ? first : list;
     dropped = widened.dropped;
+    relaxedTo = widened.filters;
     if (extraJobs(list).length === 0) continue;
 
     const narrowed = await narrowWidened(filters, { ...widened, result: list }, runFound);
     reportWidenedSearch(ctx, toolName, narrowed.dropped, true, exactCount);
     const searchedWith = narrowed.filters;
     if (few) {
+      const near = extraJobs(narrowed.result).map((job) => ({ ...job, misses: missNote(job, narrowed.dropped) }));
       return {
         ...first,
+        jobs: [...first.jobs, ...near],
         moreAfterRelaxing: {
           dropped: narrowed.dropped,
           searchedWith,
-          jobs: extraJobs(narrowed.result),
           nextCursor: narrowed.result.nextCursor,
         },
         message: fewResultsMessage(exactCount, narrowed.dropped, searchedWith),
@@ -294,7 +371,7 @@ async function searchWithWidening(
     };
   }
   if (searches.length > 0) reportWidenedSearch(ctx, toolName, dropped, false, exactCount);
-  return few ? first : { ...first, message: stillEmptyMessage(dropped) };
+  return few ? first : { ...first, message: stillEmptyMessage(dropped, relaxedTo) };
 }
 
 /**
@@ -317,6 +394,9 @@ function reportWidenedSearch(
     }),
   );
 }
+
+const NO_SAVED_MATCHES =
+  "None of the user's saved matches fit. Search all the listings once with searchJobs and the same filters.";
 
 const KEYWORDS_REQUIRED = {
   error: "KEYWORDS_REQUIRED",
@@ -346,7 +426,7 @@ async function anyRoleRefusedFor(ctx: AgentToolContext): Promise<string[] | null
 const anyRoleRefused = (desiredRoles: string[]) => ({
   error: "KEYWORDS_REQUIRED",
   message:
-    "The user didn't ask for jobs of any role, so this search needs job-title keywords. Search again with their desired roles (and common spellings or related titles), keeping the other filters. For 'more jobs', page with nextCursor or use related titles for the same role. Set anyRole only when the user asks for any role.",
+    "The user didn't ask for jobs of any role, so this search needs job-title keywords. Unless a search for their desired roles already came back empty, search with those roles (and common spellings or related titles), keeping the other filters. For 'more jobs', page with nextCursor or use related titles for the same role. Set anyRole only when the user asks for any role.",
   desiredRoles,
 });
 
@@ -361,13 +441,17 @@ export async function listJobsInTab(
   );
 }
 
+/** Said with every "no matches yet" answer: a regular search must not pass for them. */
+const NOT_THE_MATCHES =
+  "If you list jobs from another search, say first that they are not the user's best matches: they're newest first, not ranked by fit.";
+
 export function createJobTools(ctx: AgentToolContext) {
   const { supabase } = ctx;
 
   return {
     searchJobs: tool({
       description:
-        "Search GetHired's job listings with structured filters. Free. Returns compact jobs with ids; use nextCursor to page. Needs keywords or companies unless anyRole is set. When nothing matches every filter, it relaxes the posting date, salary, visa and sources, job type, then experience, in that order, keeps every filter the jobs didn't need, and never relaxes the keywords, locations or companies, or an experience level the user named: the result's widened says what was relaxed, and later pages need the filters in widened.searchedWith. When only a few jobs match and there is no next page, moreAfterRelaxing adds jobs that miss some filters.",
+        "Search GetHired's job listings with structured filters. Free. Returns compact jobs with ids; use nextCursor to page. Needs keywords or companies unless anyRole is set. When nothing matches every filter, it relaxes the posting date, salary, sources, then experience, in that order, keeps every filter the jobs didn't need, and never relaxes the keywords, locations, companies, job types or visa requirement, or an experience level the user named: the result's widened says what was relaxed, and later pages need the filters in widened.searchedWith. When only a few jobs match and there is no next page, jobs also holds ones that miss some filters, each marked misses, and moreAfterRelaxing says what was relaxed to find them. A search that still finds nothing is final: don't call it again with other titles, locations, job types or filters until the user agrees. A different search they asked for in the same message still runs.",
       inputSchema: jobFiltersInput.extend({
         anyRole: z
           .boolean()
@@ -442,7 +526,7 @@ export function createJobTools(ctx: AgentToolContext) {
 
     findRelevantJobs: tool({
       description:
-        "Find jobs matched to the user's profile and primary resume, best matches first. Needs at least 5 AI credits but does not spend them.",
+        "Find jobs matched to the user's profile and primary resume, best matches first. Free: it reads the saved matches.",
       inputSchema: z.object({
         filters: jobFiltersInput
           .optional()
@@ -453,7 +537,7 @@ export function createJobTools(ctx: AgentToolContext) {
         withToolErrors(ctx, "findRelevantJobs", async () => {
           const { data: profile, error } = await supabase
             .from("user_info")
-            .select("embedding_new, filled, relevant_jobs_update_status, relevance_started_at, updated_at")
+            .select("embedding_new, filled, relevant_jobs_update_status, relevance_started_at, updated_at, experience_years")
             .eq("user_id", ctx.user.id)
             .maybeSingle();
           if (error) throw error;
@@ -478,21 +562,21 @@ export function createJobTools(ctx: AgentToolContext) {
                 return {
                   error: "MATCHES_PROCESSING",
                   message:
-                    "The user's personalised matches are still being generated after onboarding (usually a few minutes, and they get an email when it's ready). Offer a regular job search in the meantime.",
+                    `The user's personalised matches are still being generated after onboarding (usually a few minutes, and they get an email when it's ready). Offer a regular job search in the meantime. ${NOT_THE_MATCHES}`,
                 };
               }
               if (status === "pending") {
                 return {
                   error: "MATCHES_NOT_RUN",
                   message:
-                    "The user's personalised matches haven't been generated yet. Suggest generating them from /jobs?sortBy=relevance (it takes a few minutes), and offer a regular job search meanwhile.",
+                    `The user's personalised matches have never been generated, and nothing is generating them now: don't say they're on the way. Say they haven't been generated, link [generate your matches](/jobs?sortBy=relevance) (it takes a few minutes), and offer a regular job search meanwhile. ${NOT_THE_MATCHES}`,
                 };
               }
               if (status === "failed" || status === "progress") {
                 return {
                   error: "MATCHES_FAILED",
                   message:
-                    "Generating the user's personalised matches failed. Suggest refreshing them from /jobs?sortBy=relevance, and offer a regular job search meanwhile.",
+                    `Generating the user's personalised matches failed. Suggest refreshing them from /jobs?sortBy=relevance, and offer a regular job search meanwhile. ${NOT_THE_MATCHES}`,
                 };
               }
             }
@@ -509,24 +593,27 @@ export function createJobTools(ctx: AgentToolContext) {
             };
           }
 
-          const list = toJobList(
+          // The saved feed comes back whole: keep the tool to its limit.
+          const list = matchList(
             await searchJobs(supabase, ctx.user, {
               ...filtersToParams(filters && (await withUserExperience(ctx, filters))),
               sortBy: "relevance",
               limit: limitOrDefault(limit),
             }),
+            profile.experience_years,
+            limitOrDefault(limit),
           );
           reportEmptyLocationSearch(ctx, "findRelevantJobs", filters?.locations, list);
-          // The saved feed comes back whole: keep the tool to its limit.
-          return "jobs" in list && list.jobs
-            ? { ...list, jobs: list.jobs.slice(0, limitOrDefault(limit)) }
-            : list;
+          if (!("jobs" in list) || !list.jobs) return list;
+          // The saved feed is a short list, so an empty one isn't the end: one full search follows.
+          if (list.jobs.length === 0) return { ...list, message: NO_SAVED_MATCHES };
+          return list;
         }),
     }),
 
     findSimilarJobs: tool({
       description:
-        "Find jobs similar to a given job. May spend 5 AI credits to re-rank results with AI when the user has enough credits.",
+        "Find jobs similar to a given job. May spend 3 AI credits to re-rank results with AI when the user has enough credits.",
       inputSchema: z.object({ jobId: uuidInput("job"), limit: limitInput }),
       execute: ({ jobId, limit }) =>
         withToolErrors(ctx, "findSimilarJobs", async () =>

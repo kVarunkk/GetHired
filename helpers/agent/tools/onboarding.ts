@@ -1,11 +1,13 @@
 import { after } from "next/server";
 import { tool } from "ai";
 import { z } from "zod";
+import { repeatedSuggestions, unsaidSkills, type ChecksSkills, type ChecksSuggestions } from "@/helpers/agent/unconfirmed-suggestions";
 import { wrapInSandbox } from "@/helpers/ai/security";
 import { canonicalizeLocations } from "@/helpers/locations/aliases";
 import { PHONE_ERROR, phoneSchema } from "@/helpers/phone/phone-schema";
 import { completeApplicantOnboarding } from "@/helpers/user/complete-onboarding";
 import { captureOnboardingEvent } from "@/helpers/user/onboarding-events";
+import { reportError } from "@/helpers/posthog/report-error";
 import { PostHogEvent } from "@/utils/types";
 import { bonusOffered, ONBOARDING_BONUS_CREDITS, ONBOARDING_V2_ENABLED } from "@/helpers/user/onboarding-config";
 import {
@@ -17,7 +19,7 @@ import {
 } from "@/helpers/user/onboarding-draft";
 import { COMPANY_SIZES, isSalaryRangeValid, JOB_TYPES } from "@/helpers/user/onboarding-profile";
 import { AgentToolContext, uuidInput, withToolErrors } from "./shared";
-import { phoneCountryInput, phoneInput, salaryCurrencyInput, YEARLY_SALARY } from "./profile";
+import { phoneCountryInput, phoneInput, salaryCurrencyInput, PREFERRED_PLACES, YEARLY_SALARY } from "./profile";
 
 const list = (max: number) =>
   z.array(z.string().trim().min(1).max(60)).min(1).max(max);
@@ -36,7 +38,7 @@ export const onboardingInputFields = z
       .min(0)
       .describe(`Minimum salary. ${YEARLY_SALARY}`),
     maxSalary: z.number().int().min(0).optional().describe(`Maximum salary. ${YEARLY_SALARY}`),
-    preferredLocations: list(10),
+    preferredLocations: z.array(z.string().trim().min(1).max(100)).min(1).max(10).describe(PREFERRED_PLACES),
     experienceYears: z
       .number()
       .int()
@@ -141,15 +143,42 @@ export function finishingValues(
   return values;
 }
 
+const NOT_YET_SEEN =
+  "Not saved: these repeat suggestions only just read from the resume, which the user hasn't seen. Show them all, then save the ones the user wants.";
+
 const ALREADY_ONBOARDED = {
   error: "ALREADY_ONBOARDED",
   message: "The user is already onboarded. Use updateMyPreferences to change their profile.",
 } as const;
 
+/** What getOnboardingStatus answers once setup is done. */
+export const ONBOARDED_STATUS = { onboarded: true, message: ALREADY_ONBOARDED.message } as const;
+
 const draftError = (error: string) => (error === ALREADY_ONBOARDED_ERROR ? ALREADY_ONBOARDED : { error });
 
 export function createOnboardingTools(ctx: AgentToolContext) {
   const { supabase } = ctx;
+
+  /** The input fields of a save that repeat an unconfirmed suggestion. */
+  const unconfirmedIn = async (input: unknown) => {
+    const patch = toProfileColumns((input ?? {}) as Record<string, unknown>);
+    if (Object.keys(patch).length === 0) return [];
+    try {
+      const state = await loadOnboardingState({ supabase, userId: ctx.user.id });
+      return repeatedSuggestions(patch, state).map(fieldName);
+    } catch (error) {
+      reportError("[ONBOARDING_SUGGESTION_CHECK_FAILED]:", error instanceof Error ? error.name : "unknown");
+      // Not knowing, ask.
+      return Object.keys(patch).map(fieldName);
+    }
+  };
+
+  /** The skills of a call that the user didn't type or pick in this chat. */
+  const unsaidSkillsIn = (input: unknown) => {
+    const skills = (input as { topSkills?: string[] } | undefined)?.topSkills;
+    if (ctx.userText === undefined || !skills?.length) return [];
+    return unsaidSkills(skills, `${ctx.userText}\n${ctx.cardAnswers ?? ""}`);
+  };
 
   return {
     getOnboardingStatus: tool({
@@ -160,7 +189,7 @@ export function createOnboardingTools(ctx: AgentToolContext) {
         withToolErrors(ctx, "getOnboardingStatus", async () => {
           const state = await loadOnboardingState({ supabase, userId: ctx.user.id });
           if (state.progress.done) {
-            return { onboarded: true as const, message: ALREADY_ONBOARDED.message };
+            return ONBOARDED_STATUS;
           }
           const unconfirmed = new Set(state.suggested);
           if (unconfirmed.has("phone")) unconfirmed.add("phone_country");
@@ -181,21 +210,31 @@ export function createOnboardingTools(ctx: AgentToolContext) {
         }),
     }),
 
-    saveOnboardingProgress: tool({
+    saveOnboardingProgress: Object.assign(tool({
       description:
         "Save onboarding answers the user gave or confirmed, before onboarding is finished. Send only those. It changes the saved draft, not the profile. Pass resumeId when they choose or upload a resume, to get suggestions from it.",
       inputSchema: progressInput,
       execute: ({ resumeId, ...input }) =>
         withToolErrors(ctx, "saveOnboardingProgress", async () => {
+          let readNow = false;
           if (resumeId) {
             const stored = await storeResumeSuggestions(ctx.user, resumeId, ctx.surface);
             if (!stored.ok) return draftError(stored.error);
+            readNow = stored.prefilled > 0;
           }
           const savedResume = resumeId ? ["resumeId"] : [];
           const patch = toProfileColumns(input);
+          // Suggestions read by this very call couldn't be on an approval card.
+          const state =
+            readNow && ctx.surface === "agent" ? await loadOnboardingState({ supabase, userId: ctx.user.id }) : null;
+          const held = state ? repeatedSuggestions(patch, state) : [];
+          for (const column of held) delete patch[column];
+          const needsConfirmation = held.length
+            ? { needsConfirmation: held.map(fieldName), message: NOT_YET_SEEN }
+            : {};
           if (Object.keys(patch).length === 0) {
-            const state = await loadOnboardingState({ supabase, userId: ctx.user.id });
-            return { saved: savedResume, missing: state.progress.missing.map(fieldName) };
+            const { progress } = state ?? (await loadOnboardingState({ supabase, userId: ctx.user.id }));
+            return { saved: savedResume, ...needsConfirmation, missing: progress.missing.map(fieldName) };
           }
           const result = await saveOnboardingDraft(ctx.user, patch, ctx.surface);
           if (!result.ok) return draftError(result.error);
@@ -208,12 +247,13 @@ export function createOnboardingTools(ctx: AgentToolContext) {
             ...(refused.length
               ? { notSaved: Object.fromEntries(refused.map(([column, why]) => [fieldName(column), why])) }
               : {}),
+            ...needsConfirmation,
             missing: result.progress.missing.map(fieldName),
           };
         }),
-    }),
+    }), { unconfirmedIn } satisfies ChecksSuggestions),
 
-    completeOnboarding: tool({
+    completeOnboarding: Object.assign(tool({
       description:
         "Finish the user's onboarding with their profile and resume, the same as the /get-started form. Only for users whose profile shows onboarding isn't complete; gather the required fields first. The user must approve.",
       inputSchema: onboardingInput,
@@ -293,6 +333,6 @@ export function createOnboardingTools(ctx: AgentToolContext) {
             ...(input.phone && !phoneSchema.safeParse(input.phone).success ? { phoneNotSaved: PHONE_ERROR } : {}),
           };
         }),
-    }),
+    }), { unsaidSkillsIn } satisfies ChecksSkills),
   };
 }

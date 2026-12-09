@@ -57,7 +57,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    if (userPreferences.ai_credits < TAICredits.AI_SEARCH_ASK_AI_RESUME) {
+    if (userPreferences.ai_credits < TAICredits.AI_SMART_SEARCH) {
       return NextResponse.json(
         { error: "Insufficient AI credits. Please top up to continue." },
         { status: 402 },
@@ -154,7 +154,7 @@ export async function POST(request: NextRequest) {
     await deductUserCreditsHelper(
       supabase,
       userId,
-      TAICredits.AI_SEARCH_ASK_AI_RESUME,
+      TAICredits.AI_SMART_SEARCH,
     );
 
     return NextResponse.json({

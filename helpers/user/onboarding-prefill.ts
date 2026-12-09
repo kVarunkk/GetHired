@@ -4,6 +4,7 @@ import { generateText, Output, type LanguageModel } from "ai";
 import { z } from "zod";
 import { wrapInSandbox } from "@/helpers/ai/security";
 import { reportError } from "@/helpers/posthog/report-error";
+import { MAX_PROFILE_SKILLS } from "@/utils/profile-options";
 import type { ResumeContact, ResumeContent } from "@/helpers/resume/resume-schema";
 import { onboardingProfileFields } from "./onboarding-profile";
 
@@ -127,7 +128,8 @@ async function derivedFields(
     maxRetries: 1,
   });
 
-  const skills = unique(output.topSkills);
+  // Best first, so the cut drops the weakest.
+  const skills = unique(output.topSkills).slice(0, MAX_PROFILE_SKILLS);
   const roles = unique(output.roles);
   return {
     ...(skills.length ? { top_skills: skills } : {}),

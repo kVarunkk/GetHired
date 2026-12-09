@@ -56,7 +56,7 @@ import {
 import { stoppedReply } from "@/helpers/agent/stopped";
 import { canRegenerate, withRegeneration } from "@/helpers/agent/regenerations";
 import { agentTelemetry, flushAgentTraces, turnRequestText } from "@/helpers/agent/telemetry";
-import { chatUserText } from "@/helpers/agent/tools/request-intent";
+import { chatCardAnswers, chatUserText } from "@/helpers/agent/tools/request-intent";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { eventCaptureServerException } from "@/helpers/posthog/EventCaptureServerException";
 import { eventCaptureServer } from "@/helpers/posthog/EventCaptureServer";
@@ -233,7 +233,15 @@ export async function POST(request: NextRequest) {
     // no user message of its own, so this reads the latest one and the card
     // answers since. The tracing and the search guards both use it.
     const requestText = turnRequestText(history);
-    const tools = role.createTools({ supabase, user, sessionId, company, requestText, userText: chatUserText(history) });
+    const tools = role.createTools({
+      supabase,
+      user,
+      sessionId,
+      company,
+      requestText,
+      userText: chatUserText(history),
+      cardAnswers: chatCardAnswers(history),
+    });
     const contextMessages = selectContextMessages(
       dropAbandonedToolCalls(history),
       session.summary_upto_message_id,

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { UIMessage } from "ai";
@@ -6,11 +6,17 @@ import MessageParts, { isInAppHref } from "./MessageParts";
 import { SKIPPED_APPROVAL_REASON } from "@/helpers/agent/skipped-approvals";
 
 vi.mock("@/app/actions/upload-resume-file", () => ({ uploadResumeAction: vi.fn() }));
+const previewOnboarding = vi.hoisted(() => vi.fn());
+vi.mock("@/app/actions/onboarding/preview-onboarding-completion", () => ({
+  previewOnboardingCompletionAction: previewOnboarding,
+}));
 
 const assistant = (parts: unknown[]): UIMessage =>
   ({ id: "a1", role: "assistant", parts }) as UIMessage;
 
 // As the latest reply by default: only that one's approvals can be answered.
+beforeEach(() => previewOnboarding.mockResolvedValue({ ok: true, saved: {} }));
+
 const renderParts = (message: UIMessage, { latest = true } = {}) => {
   const callbacks = { onApprove: vi.fn(), onToolOutput: vi.fn() };
   render(<MessageParts message={message} latest={latest} {...callbacks} />);
@@ -396,6 +402,36 @@ describe("MessageParts", () => {
     expect(screen.queryByText(/2222-4222/)).not.toBeInTheDocument();
   });
 
+  describe("saved values on the onboarding approval card", () => {
+    const approval = assistant([
+      {
+        type: "tool-completeOnboarding",
+        toolCallId: "c1",
+        state: "approval-requested",
+        input: { fullName: "Ada Lovelace" },
+        approval: { id: "ap3", requestReason: "Check these skills: Excel." },
+      },
+    ]);
+
+    it("lists what finishing also saves from the draft, and the reason", async () => {
+      previewOnboarding.mockResolvedValue({ ok: true, saved: { careerGoalsShortTerm: "Lead a team" } });
+      renderParts(approval);
+
+      expect(await screen.findByText("Lead a team")).toBeInTheDocument();
+      expect(screen.getByText("Ada Lovelace")).toBeInTheDocument();
+      expect(screen.getByText("Check these skills: Excel.")).toBeInTheDocument();
+      expect(previewOnboarding).toHaveBeenCalledWith({ fullName: "Ada Lovelace" });
+    });
+
+    it("says so when the saved values can't be loaded", async () => {
+      previewOnboarding.mockResolvedValue({ ok: false });
+      renderParts(approval);
+
+      expect(await screen.findByText(/Couldn't load your saved answers/)).toBeInTheDocument();
+      expect(screen.getByText("Ada Lovelace")).toBeInTheDocument();
+    });
+  });
+
   it("confirms onboarding is done and links the resume it used", () => {
     renderParts(
       assistant([
@@ -531,6 +567,39 @@ describe("MessageParts", () => {
 
     expect(screen.getByText("Job not found.")).toBeInTheDocument();
     expect(screen.getByText("Couldn't save the job.")).toBeInTheDocument();
+  });
+
+  // Session 46a82ac2: instructions written for the model were printed in the chat.
+  it("never shows a coded error's instructions to the model", () => {
+    const failed = (id: string, error: string) => ({
+      type: "tool-findRelevantJobs" as const,
+      toolCallId: id,
+      state: "output-available" as const,
+      input: {},
+      output: { error, message: `Tell the model about ${error}.` },
+    });
+    renderParts(assistant([failed("c1", "KEYWORDS_REQUIRED"), failed("c2", "MATCHES_NOT_RUN"), failed("c3", "SOME_NEW_CODE")]));
+
+    expect(screen.queryByText(/Tell the model/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/KEYWORDS_REQUIRED|SOME_NEW_CODE/)).not.toBeInTheDocument();
+    expect(screen.getByText("Your matches haven't been generated yet.")).toBeInTheDocument();
+    expect(screen.getAllByText(/^Couldn't /)).toHaveLength(1);
+  });
+
+  it("keeps a message written for the user", () => {
+    renderParts(
+      assistant([
+        {
+          type: "tool-searchCandidates",
+          toolCallId: "c1",
+          state: "output-available",
+          input: {},
+          output: { error: "NOT_JOB_RELATED", message: "Candidates can't be searched by age." },
+        },
+      ]),
+    );
+
+    expect(screen.getByText("Candidates can't be searched by age.")).toBeInTheDocument();
   });
 
   it("shows completed and declined actions", () => {

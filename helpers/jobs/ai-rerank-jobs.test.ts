@@ -109,7 +109,7 @@ describe("rerankJobsIfApplicable", () => {
 
   it.each([
     ["a later page", { cursor: "c" }],
-    ["too few credits", { aiCredits: 4 }],
+    ["too few credits", { aiCredits: 2 }],
     ["a standard search", { relevanceSearchType: "standard" as const }],
     ["no relevance search", { relevanceSearchType: null }],
     ["similar jobs without a source job", { relevanceSearchType: "similar_jobs" as const }],

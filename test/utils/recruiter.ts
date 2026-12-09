@@ -142,6 +142,7 @@ function applicant(n: number, name: string, isPublic: boolean): ApplicantFixture
       github_url: null,
       linkedin_url: null,
       accepts_outreach: true,
+      relevance_location_scope: null,
       desired_roles_search: null,
       industry_preferences_search: null,
       top_skills_search: null,

@@ -364,6 +364,8 @@ const titleKeywords = [
 
 export const commonJobTitleKeywords = mergeOptions(titleKeywords, commonJobTitles);
 
+export const MAX_PROFILE_SKILLS = 10;
+
 export const commonSkills = [
   // Languages
   "JavaScript",

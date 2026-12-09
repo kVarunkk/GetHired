@@ -38,11 +38,18 @@ export const JobAlertApprovalDetails = dynamic(
   () => import("./JobAlertApprovalCard").then((m) => m.JobAlertApprovalDetails),
   { loading: CardLoading },
 );
-export const SalaryApprovalWarning = dynamic(() =>
-  import("./SalaryApprovalWarning").then((m) => m.SalaryApprovalWarning),
+// These two show nothing until loaded, but still need `loading`: it's what gives
+// a card its own Suspense boundary. Without it the whole chat turns into the
+// skeleton while the code downloads.
+export const SalaryApprovalWarning = dynamic(
+  () => import("./SalaryApprovalWarning").then((m) => m.SalaryApprovalWarning),
+  { loading: () => null },
 );
 
-export const OnboardingBonusNote = dynamic(() => import("./OnboardingBonusNote").then((m) => m.OnboardingBonusNote));
+export const OnboardingBonusNote = dynamic(
+  () => import("./OnboardingBonusNote").then((m) => m.OnboardingBonusNote),
+  { loading: () => null },
+);
 
 // Recruiter cards and widgets.
 export const ResumeImportWidget = dynamic(() => import("./recruiter/ResumeImportWidget"), { loading: CardLoading });

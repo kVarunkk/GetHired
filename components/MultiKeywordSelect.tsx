@@ -10,7 +10,7 @@ import React, {
   useEffect,
 } from "react";
 import { v4 as uuidv4 } from "uuid";
-import { X, Check, ChevronsUpDown, Loader2 } from "lucide-react";
+import { X, Check, ChevronsUpDown, Loader2, Plus } from "lucide-react";
 import { cn } from "@/utils/utils";
 import { VariableSizeList } from "react-window";
 import AutoSizer from "react-virtualized-auto-sizer";
@@ -18,7 +18,6 @@ import { Button } from "./ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover";
 import {
   Command,
-  CommandEmpty,
   CommandGroup,
   CommandInput,
   CommandItem,
@@ -47,13 +46,16 @@ interface MultiKeywordSelectProps {
   label?: string;
   availableItems?: string[];
   isVirtualized?: boolean;
-  showKeywords?: boolean;
+  /** Lets the user add what they typed in the search box when it isn't listed. */
+  allowCustom?: boolean;
   loading?: boolean;
   header?: {
     heading: string;
     description?: string;
   };
   isSingleSelect?: boolean;
+  /** The most values that can be selected. No limit when omitted. */
+  maxItems?: number;
   /**
    * For a list searched on the server: `availableItems` are already the matches
    * for `term`, so they aren't filtered again here.
@@ -66,6 +68,9 @@ interface MultiKeywordSelectProps {
   };
 }
 
+/** Two spellings with the same key are the same value. */
+const keyOf = (value: string) => value.trim().toLowerCase();
+
 export default function MultiKeywordSelect({
   name,
   onChange,
@@ -74,10 +79,11 @@ export default function MultiKeywordSelect({
   className = "",
   availableItems = [],
   isVirtualized = false,
-  showKeywords = true,
+  allowCustom = false,
   loading = false,
   header,
   isSingleSelect = false,
+  maxItems,
   search,
 }: MultiKeywordSelectProps) {
   const [open, setOpen] = useState(false);
@@ -86,44 +92,82 @@ export default function MultiKeywordSelect({
   const setSearchTerm = search ? search.onTermChange : setLocalSearchTerm;
   const isDesktop = useMediaQuery("(min-width: 768px)");
 
+  // One entry per key: the list's first spelling.
+  const listed = useMemo(() => {
+    const byKey = new Map<string, string>();
+    for (const item of availableItems) {
+      if (!byKey.has(keyOf(item))) byKey.set(keyOf(item), item);
+    }
+    return byKey;
+  }, [availableItems]);
+
+  // The selected values, one per key, spelled the way the list spells them.
+  const selected = useMemo(() => {
+    const byKey = new Map<string, string>();
+    for (const value of initialKeywords) {
+      const key = keyOf(value);
+      if (!byKey.has(key)) byKey.set(key, listed.get(key) ?? value);
+    }
+    return [...byKey.values()];
+  }, [initialKeywords, listed]);
+
   const displayedKeywords = useMemo(() => {
-    return initialKeywords.map((content) => ({ id: uuidv4(), content }));
-  }, [initialKeywords]);
+    return selected.map((content) => ({ id: uuidv4(), content }));
+  }, [selected]);
 
   const filteredAvailableItems = useMemo(() => {
-    if (search) return availableItems;
-    return availableItems.filter((item) =>
-      item.toLowerCase().includes(searchTerm.toLowerCase()),
+    const items = [...listed.values()];
+    if (search) return items;
+    // Added values join the list, so they can be unticked there too.
+    const added = allowCustom
+      ? selected.filter((item) => !listed.has(keyOf(item)))
+      : [];
+    return [...added, ...items].filter((item) =>
+      item.toLowerCase().includes(keyOf(searchTerm)),
     );
-  }, [availableItems, searchTerm, search]);
+  }, [listed, searchTerm, search, allowCustom, selected]);
+
+  // A saved list already over the limit is kept; it just can't grow.
+  const atLimit =
+    !isSingleSelect && maxItems !== undefined && selected.length >= maxItems;
+  const limitMessage = atLimit
+    ? `Limit of ${maxItems} reached. Remove one to add another.`
+    : undefined;
+
+  const typed = searchTerm.trim();
+  const customItem =
+    !atLimit &&
+    allowCustom &&
+    typed &&
+    !listed.has(keyOf(typed)) &&
+    !selected.some((item) => keyOf(item) === keyOf(typed))
+      ? typed
+      : undefined;
 
   const addKeyword = useCallback(
     (contentToAdd: string) => {
       const trimmed = contentToAdd.trim();
-      if (
-        !trimmed ||
-        initialKeywords.some((k) => k.toLowerCase() === trimmed.toLowerCase())
-      ) {
+      if (!trimmed || atLimit || selected.some((k) => keyOf(k) === keyOf(trimmed))) {
         return;
       }
       if (isSingleSelect) {
         onChange(name, [trimmed]);
       } else {
-        onChange(name, [...initialKeywords, trimmed]);
+        onChange(name, [...selected, trimmed]);
       }
       setSearchTerm("");
     },
-    [name, onChange, initialKeywords, isSingleSelect, setSearchTerm],
+    [name, onChange, selected, atLimit, isSingleSelect, setSearchTerm],
   );
 
   const removeKeyword = useCallback(
     (contentToRemove: string) => {
       onChange(
         name,
-        initialKeywords.filter((content) => content !== contentToRemove),
+        selected.filter((content) => content !== contentToRemove),
       );
     },
-    [name, onChange, initialKeywords],
+    [name, onChange, selected],
   );
 
   return (
@@ -135,22 +179,13 @@ export default function MultiKeywordSelect({
               variant="outline"
               role="combobox"
               aria-expanded={open}
-              className={cn(
-                "w-full justify-between font-normal text-muted-foreground",
-                !showKeywords &&
-                  "rounded-l-none border-y-0 border-r-0 bg-transparent shadow-none",
-              )}
+              className="w-full justify-between font-normal text-muted-foreground"
             >
-              {/* Next to an input, the chips under it already show what's selected. */}
-              {showKeywords ? (
-                <span className="truncate">
-                  {initialKeywords.length > 0
-                    ? `${initialKeywords.length} items selected`
-                    : placeholder}
-                </span>
-              ) : (
-                <span className="sr-only">Choose from the list</span>
-              )}
+              <span className="truncate">
+                {selected.length > 0
+                  ? `${selected.length} items selected`
+                  : placeholder}
+              </span>
               <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
             </Button>
           </PopoverTrigger>
@@ -162,13 +197,15 @@ export default function MultiKeywordSelect({
               isVirtualized={isVirtualized}
               filteredAvailableItems={filteredAvailableItems}
               Row={Row}
-              initialKeywords={initialKeywords}
+              initialKeywords={selected}
               addKeyword={addKeyword}
               removeKeyword={removeKeyword}
               name={name}
               header={header}
               loading={loading}
               search={search}
+              customItem={customItem}
+              limitMessage={limitMessage}
             />
           </PopoverContent>
         </Popover>
@@ -179,25 +216,17 @@ export default function MultiKeywordSelect({
               variant="outline"
               role="combobox"
               aria-expanded={open}
-              className={cn(
-                "w-full justify-between font-normal text-muted-foreground",
-                !showKeywords &&
-                  "rounded-l-none border-y-0 border-r-0 bg-transparent shadow-none",
-              )}
+              className="w-full justify-between font-normal text-muted-foreground"
             >
-              {showKeywords ? (
-                <span className="truncate">{placeholder}</span>
-              ) : (
-                <span className="sr-only">Choose from the list</span>
-              )}
+              <span className="truncate">{placeholder}</span>
               <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
             </Button>
           </DrawerTrigger>
           <DrawerContent className="p-0 ">
             <DrawerHeader>
               <DrawerTitle></DrawerTitle>
-              <DrawerDescription className={cn(!showKeywords && "sr-only")}>
-                {initialKeywords.length} items selected
+              <DrawerDescription>
+                {selected.length} items selected
               </DrawerDescription>
             </DrawerHeader>
             <div className=" border-t">
@@ -207,19 +236,21 @@ export default function MultiKeywordSelect({
                 isVirtualized={isVirtualized}
                 filteredAvailableItems={filteredAvailableItems}
                 Row={Row}
-                initialKeywords={initialKeywords}
+                initialKeywords={selected}
                 addKeyword={addKeyword}
                 removeKeyword={removeKeyword}
                 name={name}
                 loading={loading}
                 search={search}
+                customItem={customItem}
+                limitMessage={limitMessage}
               />
             </div>
           </DrawerContent>
         </Drawer>
       )}
 
-      {displayedKeywords.length > 0 && showKeywords && (
+      {displayedKeywords.length > 0 && (
         <div className="flex flex-wrap gap-2">
           {displayedKeywords.map(({ content, id }) => (
             <span
@@ -258,6 +289,7 @@ const Row = React.memo(
       addKeyword: (keyword: string) => void;
       removeKeyword: (keyword: string) => void;
       onResize: (index: number, size: number) => void;
+      atLimit: boolean;
     };
     name: keyof GenericFormData;
     loading: boolean;
@@ -269,6 +301,7 @@ const Row = React.memo(
       addKeyword,
       removeKeyword,
       onResize,
+      atLimit,
     } = data;
     const itemData = filteredAvailableItems[index];
     const rowRef = useRef<HTMLDivElement>(null);
@@ -294,7 +327,11 @@ const Row = React.memo(
                 addKeyword(itemData);
               }
             }}
-            disabled={(checked && name === "profile") || loading}
+            disabled={
+              (checked && name === "profile") ||
+              (!checked && atLimit) ||
+              loading
+            }
             className="cursor-pointer"
           >
             <Check
@@ -324,6 +361,8 @@ function ItemsList({
   header,
   loading,
   search,
+  customItem,
+  limitMessage,
 }: {
   searchTerm: string;
   setSearchTerm: (value: string) => void;
@@ -344,6 +383,7 @@ function ItemsList({
         addKeyword: (keyword: string) => void;
         removeKeyword: (keyword: string) => void;
         onResize: (index: number, size: number) => void;
+        atLimit: boolean;
       };
       name: keyof GenericFormData;
       loading: boolean;
@@ -359,7 +399,10 @@ function ItemsList({
   };
   loading: boolean;
   search?: MultiKeywordSelectProps["search"];
+  customItem?: string;
+  limitMessage?: string;
 }) {
+  const atLimit = !!limitMessage;
   const [rowHeights, setRowHeights] = useState<Record<string, number>>({});
   const listRef = useRef<VariableSizeList | null>(null);
 
@@ -387,6 +430,7 @@ function ItemsList({
           addKeyword,
           removeKeyword,
           onResize: handleResize,
+          atLimit,
         }}
         loading={loading}
       />
@@ -397,6 +441,7 @@ function ItemsList({
       addKeyword,
       removeKeyword,
       handleResize,
+      atLimit,
       Row,
       name,
       loading,
@@ -417,37 +462,30 @@ function ItemsList({
         value={searchTerm}
         onValueChange={setSearchTerm}
       />
-      <CommandList>
-        {search?.loading && filteredAvailableItems.length === 0 ? (
-          <div role="status" className="flex h-60 items-center justify-center">
-            <Loader2 className="animate-spin text-muted-foreground" />
-            <span className="sr-only">Searching</span>
-          </div>
-        ) : (
-          <CommandEmpty
-            className={`${
-              name === "profile" && "py-10"
-            } text-muted-foreground text-center py-5 h-60`}
-          >
-            {search ? search.emptyMessage : "No items available"}
-          </CommandEmpty>
-        )}
-        <CommandGroup
-          // className="!overflow-y-hidden"
-          heading={
-            header && header.heading ? (
-              <div className="flex flex-col gap-2">
-                <div className="font-semibold">{header.heading}</div>
-                {header.description && <div>{header.description}</div>}
+      {/* A fixed height: the results give up room to the "Add" row, so the
+          popover and drawer never resize while typing. */}
+      <CommandList className="h-64 [&>[cmdk-list-sizer]]:flex [&>[cmdk-list-sizer]]:h-full [&>[cmdk-list-sizer]]:flex-col">
+        <div className="flex min-h-0 flex-1 flex-col p-1">
+          {header?.heading && (
+            <div className="flex flex-col gap-2 px-2 py-1.5 text-xs font-medium text-muted-foreground">
+              <div className="font-semibold">{header.heading}</div>
+              {header.description && <div>{header.description}</div>}
+            </div>
+          )}
+          {filteredAvailableItems.length === 0 &&
+            (search?.loading ? (
+              <div role="status" className="flex flex-1 items-center justify-center">
+                <Loader2 className="animate-spin text-muted-foreground" />
+                <span className="sr-only">Searching</span>
               </div>
             ) : (
-              ""
-            )
-          }
-        >
+              <div className="flex flex-1 items-center justify-center px-4 text-center text-sm text-muted-foreground">
+                {search ? search.emptyMessage : "No items available"}
+              </div>
+            ))}
           {isVirtualized
             ? filteredAvailableItems.length > 0 && (
-                <div className="h-60 w-full">
+                <div className="min-h-0 w-full flex-1">
                   <AutoSizer>
                     {({ height, width }) => (
                       <VariableSizeList
@@ -464,13 +502,15 @@ function ItemsList({
                 </div>
               )
             : filteredAvailableItems.length > 0 && (
-                <div className="h-60 overflow-y-auto">
+                <div className="min-h-0 flex-1 overflow-y-auto">
                   {filteredAvailableItems.map((item) => (
                     <CommandItem
                       key={item}
                       value={item}
                       disabled={
-                        initialKeywords.includes(item) && name === "profile"
+                        initialKeywords.includes(item)
+                          ? name === "profile"
+                          : atLimit
                       }
                       onSelect={() => {
                         if (initialKeywords.includes(item)) {
@@ -493,7 +533,28 @@ function ItemsList({
                   ))}
                 </div>
               )}
-        </CommandGroup>
+        </div>
+        {limitMessage && (
+          <p
+            role="status"
+            className="shrink-0 border-t px-3 py-2 text-xs text-muted-foreground"
+          >
+            {limitMessage}
+          </p>
+        )}
+        {/* After the matches, so Enter picks a listed item when one matches. */}
+        {customItem && (
+          <CommandGroup className="shrink-0 border-t">
+            <CommandItem
+              value={`add:${customItem}`}
+              onSelect={() => addKeyword(customItem)}
+              className="cursor-pointer"
+            >
+              <Plus className="mr-2 h-4 w-4 shrink-0" />
+              <span className="min-w-0 truncate">Add &quot;{customItem}&quot;</span>
+            </CommandItem>
+          </CommandGroup>
+        )}
       </CommandList>
     </Command>
   );

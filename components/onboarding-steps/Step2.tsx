@@ -129,6 +129,7 @@ export const Step2LocationSalary: React.FC<StepProps> = ({
 
       <div className="mt-2">
         <LocationSearchSelect
+          detailed
           name={"preferred_locations"}
           initialLocations={formData.preferred_locations ?? []}
           onChange={(name, keywords) =>

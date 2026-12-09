@@ -6,17 +6,22 @@ import {
   rerankJobsForUser,
   rerankSimilarJobs,
 } from "@/helpers/jobs/rerank-jobs";
+import { FEED_MATCH_COUNT } from "@/helpers/jobs/feed-advice-view";
 
 interface RerankResult {
   initialJobs: AllJobWithRelations[];
   totalCount: number;
   /** The rerank was tried and failed: these are in vector order, unfiltered. */
   rerankFailed?: true;
+  /** How many of the first jobs the AI read and kept; the rest follow unread. */
+  checkedCount?: number;
+  /** The AI's score by job id, rejected jobs included. */
+  jobScores?: Record<string, number>;
 }
 
 /**
  * Restores the vector order of a relevance search and, on its first page,
- * re-ranks the top 50 with AI (charging the user). Runs in-process with the
+ * re-ranks the top jobs with AI (charging the user): all of a feed's, else 50. Runs in-process with the
  * caller's client, so the agent and MCP need nothing from the request.
  */
 export async function rerankJobsIfApplicable(
@@ -49,7 +54,7 @@ export async function rerankJobsIfApplicable(
   let finalCount = initialCount;
   let removedJobs: AllJobWithRelations[] = [];
 
-  const requiredCredits = TAICredits.AI_SEARCH_ASK_AI_RESUME;
+  const requiredCredits = TAICredits.AI_SMART_SEARCH;
 
   // Restore vector similarity order first
   if (matchedJobIds.length > 0) {
@@ -59,6 +64,8 @@ export async function rerankJobsIfApplicable(
       .filter((job): job is AllJobWithRelations => !!job);
   }
   let finalJobs = initialJobs;
+  let checkedCount: number | undefined;
+  let jobScores: Record<string, number> | undefined;
 
   if (
     cursor ||
@@ -74,9 +81,10 @@ export async function rerankJobsIfApplicable(
   }
 
   try {
-    // only keep top 50 jobs in toRerank (sent to AI for filtering) and the rest in removedJobs (concatenated later).
-    const toRerank = initialJobs.slice(0, 50);
-    removedJobs = initialJobs.slice(50);
+    // The AI filters the first `limit` jobs; any rest are concatenated later, unread.
+    const limit = relevanceSearchType === "job_digest" ? FEED_MATCH_COUNT : 50;
+    const toRerank = initialJobs.slice(0, limit);
+    removedJobs = initialJobs.slice(limit);
     const jobs = toRerank.map(
       (job) =>
         ({
@@ -98,6 +106,8 @@ export async function rerankJobsIfApplicable(
             jobs,
             type: relevanceSearchType,
           });
+
+    jobScores = aiRerankResult?.jobScores;
 
     if (aiRerankResult?.rerankedJobs) {
       const filteredOutIdsSet = new Set(aiRerankResult.filteredOutJobs || []);
@@ -136,6 +146,7 @@ export async function rerankJobsIfApplicable(
 
         finalJobs = reorderedJobs;
         finalCount = reorderedJobs.length;
+        checkedCount = reorderedJobs.length;
       } else {
         // Old shape: string[]
         const uniqueRerankedIds = Array.from(
@@ -152,6 +163,7 @@ export async function rerankJobsIfApplicable(
 
         finalJobs = reorderedJobs;
         finalCount = reorderedJobs.length;
+        checkedCount = reorderedJobs.length - removedJobs.length;
       }
     }
   } catch (e) {
@@ -159,5 +171,10 @@ export async function rerankJobsIfApplicable(
     return { initialJobs, totalCount: initialCount, rerankFailed: true };
   }
 
-  return { initialJobs: finalJobs, totalCount: finalCount };
+  return {
+    initialJobs: finalJobs,
+    totalCount: finalCount,
+    ...(checkedCount === undefined ? {} : { checkedCount }),
+    ...(jobScores ? { jobScores } : {}),
+  };
 }

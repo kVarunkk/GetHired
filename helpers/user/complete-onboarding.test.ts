@@ -65,6 +65,14 @@ beforeEach(async () => {
 });
 
 describe("completeApplicantOnboarding", () => {
+  it("embeds nothing when nothing the matches read changed", async () => {
+    newService();
+    service.queueRpc("complete_applicant_onboarding", { data: { ok: true, queued: false, unchanged: true }, error: null });
+
+    expect(await run(REQUIRED)).toEqual({ ok: true, creditsAwarded: 0 });
+    expect(updateUserEmbedding).not.toHaveBeenCalled();
+  });
+
   it("writes the profile, primary resume and pipeline message in one call, then marks onboarding complete", async () => {
     expect(await run({ ...REQUIRED, max_salary: 2500000 })).toEqual({ ok: true, creditsAwarded: 0 });
 

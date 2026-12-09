@@ -56,6 +56,8 @@ export async function completeApplicantOnboarding(
   const outcome = data as {
     ok: boolean;
     queued?: boolean;
+    /** Nothing the matches read changed, so no run was queued. */
+    unchanged?: boolean;
     reason?: string;
     first_completion?: boolean;
     row_created?: boolean;
@@ -85,7 +87,7 @@ export async function completeApplicantOnboarding(
   }
   // A resubmit while a run is still going queues nothing now: that run queues
   // a follow-up when it ends. Embed here so search sees the profile meanwhile.
-  if (outcome.queued === false) await updateUserEmbedding(user.id);
+  if (outcome.queued === false && !outcome.unchanged) await updateUserEmbedding(user.id);
 
   // Only the flag: the account type is set at sign-up and never changed here.
   const { error: metadataError } = await setUserAppMetadata(user.id, {

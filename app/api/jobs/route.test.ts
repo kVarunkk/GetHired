@@ -14,12 +14,18 @@ import { getUserFromRequest } from "@/lib/supabase/get-user-from-request";
 import { buildQuery } from "@/helpers/jobs/filterQueryBuilder";
 import { rerankJobsIfApplicable } from "@/helpers/jobs/ai-rerank-jobs";
 import { eventCaptureServerException } from "@/helpers/posthog/EventCaptureServerException";
+import { applyLocationTiers, matchJobsByLocation } from "@/helpers/jobs/location-feed";
 
 vi.mock("@/lib/supabase/get-user-from-request", () => ({ getUserFromRequest: vi.fn() }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn() }));
 vi.mock("@/lib/supabase/service-role", () => ({ createServiceRoleClient: vi.fn() }));
 vi.mock("@/helpers/jobs/filterQueryBuilder", () => ({ buildQuery: vi.fn() }));
 vi.mock("@/helpers/jobs/ai-rerank-jobs", () => ({ rerankJobsIfApplicable: vi.fn() }));
+vi.mock("@/helpers/jobs/location-feed", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/helpers/jobs/location-feed")>()),
+  matchJobsByLocation: vi.fn(),
+  applyLocationTiers: vi.fn(),
+}));
 vi.mock("@/helpers/posthog/EventCaptureServerException", () => ({
   eventCaptureServerException: vi.fn(),
 }));
@@ -50,6 +56,7 @@ const DEFAULT_QUERY_ARGS = {
   createdAfter: null,
   jobEmbedding: null,
   relevanceSearchType: null,
+  presetMatchedJobIds: null,
   excludeJobIds: null,
 };
 
@@ -223,7 +230,7 @@ describe("GET /api/jobs: relevance search", () => {
 
     expect(res.status).toBe(200);
     expect(supabase.callsFor("user_info")[0].chain).toEqual([
-      { method: "select", args: ["embedding_new, ai_credits"] },
+      { method: "select", args: ["embedding_new, ai_credits, preferred_locations, experience_years, job_type, desired_roles"] },
       { method: "eq", args: ["user_id", "u1"] },
       { method: "single", args: [] },
     ]);
@@ -243,20 +250,16 @@ describe("GET /api/jobs: relevance search", () => {
     );
   });
 
-  it("returns 402 when a standard relevance search lacks credits", async () => {
+  it("shows the saved feed to a user without credits", async () => {
     await setRequestUser(mockUser({ id: "u1" }));
     supabase.queue("user_info", {
-      data: { embedding_new: "[0.1]", ai_credits: 4 },
+      data: { embedding_new: "[0.1]", ai_credits: 0 },
       error: null,
     });
 
-    const res = await get({ sortBy: "relevance" });
+    await get({ sortBy: "relevance" });
 
-    expect(res.status).toBe(402);
-    expect(await res.json()).toEqual({
-      error: "Insufficient AI credits. Please navigate to dashboard to top up.",
-    });
-    expect(buildQuery).not.toHaveBeenCalled();
+    expect(buildQuery).toHaveBeenCalled();
   });
 
   it("returns 401 for a relevance search without a user", async () => {
@@ -389,6 +392,105 @@ describe("GET /api/jobs: relevance search", () => {
       null,
       expect.objectContaining({ relevanceSearchType: "job_digest_with_suggestions" }),
     );
+  });
+});
+
+describe("GET /api/jobs: location-aware digest", () => {
+  const MATCH = {
+    ids: ["j9", "j8"],
+    scope: "radius_250" as const,
+    context: { distanceKm: { seattle: 0 }, countryCodes: ["US"], pickedCountryCodes: [] as string[] },
+  };
+  const digest = (data: Record<string, unknown> = { embedding_new: "[0.3]", ai_credits: 1, preferred_locations: ["Seattle"] }) => {
+    supabase.queue("user_info", { data, error: null });
+    return get({ sortBy: "relevance", userId: "digest-user" });
+  };
+
+  beforeEach(() => {
+    vi.mocked(matchJobsByLocation).mockResolvedValue(MATCH);
+    vi.mocked(applyLocationTiers).mockImplementation((async (_s: unknown, jobs: { id: string }[]) =>
+      jobs.map((job) => ({ ...job, location_tier: "city", distance_km: 0 }))) as never);
+  });
+
+  it("does nothing unless LOCATION_MATCHING_ENABLED is true", async () => {
+    const res = await digest();
+    expect(matchJobsByLocation).not.toHaveBeenCalled();
+    expect(applyLocationTiers).not.toHaveBeenCalled();
+    expect(buildQuery).toHaveBeenCalledWith(supabase.client, null, expect.objectContaining({ presetMatchedJobIds: null }));
+    expect(await res.json()).toEqual({ data: RERANKED, totalCount: 40, nextCursor: "cursor-2" });
+  });
+
+  it("searches the user's places, tiers the reranked jobs and reports how far it widened", async () => {
+    vi.stubEnv("LOCATION_MATCHING_ENABLED", "true");
+    const res = await digest();
+
+    expect(matchJobsByLocation).toHaveBeenCalledWith(supabase.client, ["Seattle"], expect.objectContaining({ embedding: "[0.3]", matchCount: 70 }));
+    expect(buildQuery).toHaveBeenCalledWith(supabase.client, null, expect.objectContaining({ presetMatchedJobIds: ["j9", "j8"] }));
+    expect(applyLocationTiers).toHaveBeenCalledWith(supabase.client, RERANKED, MATCH.context, { checkedCount: undefined, scores: undefined });
+    expect(await res.json()).toMatchObject({
+      locationScope: "radius_250",
+      data: [{ id: "j2", location_tier: "city" }, { id: "j1", location_tier: "city" }],
+    });
+  });
+
+  it("tops up a feed the rerank nearly emptied with its best near-misses only", async () => {
+    vi.stubEnv("LOCATION_MATCHING_ENABLED", "true");
+    const scores = { j6: 3, j7: 0.4, j8: 1.5, j9: 2.1 };
+    const found = [{ id: "j6", job_name: "Engineering Talent Pool" }, { id: "j7" }, { id: "j8" }, { id: "j9" }];
+    vi.mocked(buildQuery).mockResolvedValue({ data: found, count: 4, matchedJobIds: MATCH.ids } as never);
+    vi.mocked(rerankJobsIfApplicable).mockResolvedValue({ initialJobs: RERANKED as never, totalCount: 2, checkedCount: 2, jobScores: scores });
+    const res = await digest();
+    // Kept jobs first, then the near-misses best first; the poor fit and the talent pool stay out.
+    expect(applyLocationTiers).toHaveBeenCalledWith(supabase.client, [...RERANKED, { id: "j9" }, { id: "j8" }], MATCH.context, { checkedCount: RERANKED.length, scores });
+    expect(await res.json()).toMatchObject({ totalCount: 4 });
+  });
+
+  it.each([
+    [["Finance Intern"], ["Fulltime"], ["Fulltime", "Intern"]],
+    [["Internal Auditor"], ["Fulltime"], ["Fulltime"]],
+    [["Marketing Internship"], [], []],
+  ])("searches internships when a wanted role is one (%j, %j)", async (desired_roles, job_type, jobTypes) => {
+    vi.stubEnv("LOCATION_MATCHING_ENABLED", "true");
+    await digest({ embedding_new: "[0.3]", ai_credits: 1, preferred_locations: ["Seattle"], desired_roles, job_type });
+    expect(matchJobsByLocation).toHaveBeenCalledWith(supabase.client, ["Seattle"], expect.objectContaining({ jobTypes }));
+  });
+
+  it("asks for 50 jobs for the digest email", async () => {
+    vi.stubEnv("LOCATION_MATCHING_ENABLED", "true");
+    supabase.queue("user_info", { data: { embedding_new: "[0.3]", ai_credits: 1, preferred_locations: ["Seattle"] }, error: null });
+    await get({ sortBy: "relevance", userId: "digest-user", type: "digest" });
+    expect(matchJobsByLocation).toHaveBeenCalledWith(supabase.client, ["Seattle"], expect.objectContaining({ matchCount: 50 }));
+  });
+
+  it("keeps the worldwide search for a user with no places", async () => {
+    vi.stubEnv("LOCATION_MATCHING_ENABLED", "true");
+    vi.mocked(matchJobsByLocation).mockResolvedValue(null);
+    const res = await digest({ embedding_new: "[0.3]", ai_credits: 1, preferred_locations: null });
+    expect(matchJobsByLocation).toHaveBeenCalledWith(supabase.client, [], expect.anything());
+    expect(buildQuery).toHaveBeenCalledWith(supabase.client, null, expect.objectContaining({ presetMatchedJobIds: null }));
+    expect(applyLocationTiers).not.toHaveBeenCalled();
+    expect(await res.json()).toMatchObject({ locationScope: "none" });
+  });
+
+  it("lets an explicit location filter win", async () => {
+    vi.stubEnv("LOCATION_MATCHING_ENABLED", "true");
+    supabase.queue("user_info", { data: { embedding_new: "[0.3]", ai_credits: 1, preferred_locations: ["Seattle"] }, error: null });
+    await get({ sortBy: "relevance", userId: "digest-user", location: "London" });
+    expect(matchJobsByLocation).not.toHaveBeenCalled();
+  });
+
+  it("does not touch the saved feed the page reads", async () => {
+    vi.stubEnv("LOCATION_MATCHING_ENABLED", "true");
+    supabase.queue("user_info", { data: { embedding_new: "[0.3]", ai_credits: 99, preferred_locations: ["Seattle"] }, error: null });
+    await GET(buildRequest("/api/jobs", { searchParams: { sortBy: "relevance" } }));
+    expect(matchJobsByLocation).not.toHaveBeenCalled();
+  });
+
+  it("fails the request when the location search fails, so the feed worker retries", async () => {
+    vi.stubEnv("LOCATION_MATCHING_ENABLED", "true");
+    vi.mocked(matchJobsByLocation).mockRejectedValue(new Error("rpc failed"));
+    const res = await digest();
+    expect(res.status).toBe(500);
   });
 });
 

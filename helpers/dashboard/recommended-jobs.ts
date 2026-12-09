@@ -12,12 +12,13 @@ export type RecommendedJob = {
 /**
  * The dashboard's matches. `no_profile`: onboarding isn't done, so there's no
  * feed. `processing`, `not_run`, `failed`: the feed is empty and why, read the
- * way the agent's findRelevantJobs reads it. `ready` can still hold no jobs
- * when every match is already applied to or saved.
+ * way the agent's findRelevantJobs reads it. `no_matches`: the run finished and
+ * found nothing. `ready` can still hold no jobs when every match is already
+ * applied to or saved.
  */
 export type RecommendedJobs =
   | { state: "ready"; jobs: RecommendedJob[] }
-  | { state: "no_profile" | "processing" | "not_run" | "failed" };
+  | { state: "no_profile" | "processing" | "not_run" | "failed" | "no_matches" };
 
 export type RelevanceProfile = {
   filled: boolean;
@@ -55,7 +56,7 @@ export async function loadRecommendedJobs(
     if (profile.relevant_jobs_update_status === "failed" || profile.relevant_jobs_update_status === "progress") {
       return { state: "failed" };
     }
-    return { state: "ready", jobs: [] };
+    return { state: "no_matches" };
   }
 
   const jobs: RecommendedJob[] = [];

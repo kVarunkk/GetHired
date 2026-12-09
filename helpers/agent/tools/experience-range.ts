@@ -49,6 +49,19 @@ export function userExperienceRange(years: number): { minExperience?: number; ma
   };
 }
 
+/**
+ * What to say beside a job asking for more years than a user with `years` of
+ * experience is shown by a search, or null when it is within reach. The saved
+ * matches aren't filtered by experience, and a 12-15 years role was listed to
+ * a 5-year user like any other (agent chat review 2026-11-24).
+ */
+export function experienceGap(jobMinYears: number | null | undefined, years: number | null | undefined) {
+  if (jobMinYears == null || years == null) return null;
+  if (jobMinYears <= years + EXPERIENCE_STRETCH_YEARS) return null;
+  // Worded to be shown as it is: the model copies it beside the job.
+  return `asks for ${jobMinYears}+ years, more than your experience (${years === 1 ? "1 year" : `${years} years`})`;
+}
+
 /** Whether `resolveExperience` would use the profile's years, so the caller only loads them then. */
 export const needsProfileYears = (filters: ExperienceFilters) =>
   filters.experienceYears === undefined &&

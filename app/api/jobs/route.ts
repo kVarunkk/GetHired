@@ -48,6 +48,7 @@ export async function GET(request: NextRequest) {
       data: result.data,
       totalCount: result.totalCount,
       nextCursor: result.nextCursor,
+      ...(result.locationScope ? { locationScope: result.locationScope } : {}),
       ...(result.rerankFailed ? { rerankFailed: true } : {}),
     });
   } catch (err: unknown) {

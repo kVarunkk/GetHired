@@ -22,6 +22,10 @@ import type { CandidateResumeOutput } from "./recruiter/CandidateResumeWidget";
 import type { ResumeImportOutput } from "./recruiter/ResumeImportWidget";
 import type { SpreadsheetImportOutput } from "./recruiter/SpreadsheetImportWidget";
 import { askUserInputSchema } from "@/helpers/agent/ask-user";
+import {
+  previewOnboardingCompletionAction,
+  type PreviewOnboardingCompletionResult,
+} from "@/app/actions/onboarding/preview-onboarding-completion";
 import { isSkippedApproval } from "@/helpers/agent/skipped-approvals";
 import { isSchedulingPreviewTool, schedulingApprovalTitle } from "@/helpers/interviews/agent-scheduling-schema";
 import { rehypeAnimateWords } from "./animate-words";
@@ -584,6 +588,43 @@ function OnboardingResume({ resumeId }: { resumeId?: string }) {
   }
 }
 
+/**
+ * What completeOnboarding will save: the call's values, then those finishing
+ * adds from the saved draft.
+ */
+function OnboardingValues({ input }: { input: unknown }) {
+  const [preview, setPreview] = useState<PreviewOnboardingCompletionResult | null>(null);
+  const key = JSON.stringify(input ?? {});
+
+  useEffect(() => {
+    let cancelled = false;
+    previewOnboardingCompletionAction(JSON.parse(key))
+      .then((result) => !cancelled && setPreview(result))
+      .catch(() => !cancelled && setPreview({ ok: false }));
+    return () => {
+      cancelled = true;
+    };
+  }, [key]);
+
+  const rows = describeInput({ ...(input as object), ...(preview?.ok ? preview.saved : {}) });
+
+  return (
+    <>
+      {rows.map(([label, value]) => (
+        <div key={label} className="contents">
+          <dt className="text-muted-foreground">{label}</dt>
+          <dd className="break-words text-foreground">{value}</dd>
+        </div>
+      ))}
+      {preview && !preview.ok && (
+        <p className="col-span-2 text-destructive">
+          Couldn&apos;t load your saved answers. Any you saved earlier are added too.
+        </p>
+      )}
+    </>
+  );
+}
+
 /** What the approval card asks: exactly what will happen (RA-REQ-005). */
 function approvalTitle(name: string, input: unknown) {
   const values = (input ?? {}) as Record<string, unknown>;
@@ -594,6 +635,8 @@ function approvalTitle(name: string, input: unknown) {
       return "Send this application? It uses 1 AI credit, and the company sees these answers.";
     case "completeOnboarding":
       return "Set up your profile with these details?";
+    case "saveOnboardingProgress":
+      return "Save these to your profile setup?";
     case "createResume":
       return "Create this resume?";
     case "updateResume":
@@ -782,7 +825,8 @@ function ApprovalCard({
       {isPipelineApprovalTool(name) && <PipelineApprovalDetails tool={name} input={part.input} />}
       {(details.length > 0 || isOnboarding) && (
         <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-xs">
-          {details.map(([key, value]) => (
+          {isOnboarding && <OnboardingValues input={part.input} />}
+          {!isOnboarding && details.map(([key, value]) => (
             <div key={key} className="contents">
               <dt className="text-muted-foreground">{key}</dt>
               <dd className="break-words text-foreground">{value}</dd>
@@ -847,6 +891,35 @@ const MARKDOWN_COMPONENTS: Components = {
 const STREAMING_REHYPE_PLUGINS = [rehypeAnimateWords];
 
 
+/**
+ * What the user sees for a tool result whose `error` is a code: its `message`
+ * is written for the model, and was shown in the chat as it was (session
+ * 46a82ac2). A code not listed shows "Couldn't <action>.".
+ */
+const CODED_ERROR_LABELS: Record<string, string> = {
+  MATCHES_PROCESSING: "Your matches are still being generated.",
+  MATCHES_NOT_RUN: "Your matches haven't been generated yet.",
+  MATCHES_FAILED: "Generating your matches failed.",
+  PROFILE_INCOMPLETE: "Matches need a completed profile.",
+  ALREADY_ONBOARDED: "Your profile is already set up.",
+  NO_RESUME: "A resume is needed first.",
+};
+
+/** Codes whose message is written for the user. */
+const USER_FACING_ERRORS = new Set(["NOT_JOB_RELATED", "PER_CANDIDATE_SCORE"]);
+
+/** Refusals the model corrects by itself in the same reply: nothing to show. */
+const SILENT_ERRORS = new Set(["KEYWORDS_REQUIRED"]);
+
+const ERROR_CODE = /^[A-Z]+(?:_[A-Z]+)+$/;
+
+function errorLabel(name: string, code: string, message: unknown) {
+  const text = typeof message === "string" ? message : undefined;
+  if (!ERROR_CODE.test(code)) return text ?? code;
+  if (USER_FACING_ERRORS.has(code) && text) return text;
+  return CODED_ERROR_LABELS[code] ?? `Couldn't ${labelsFor(name).action}.`;
+}
+
 /** A finished tool call: its label, plus any results worth showing. */
 function OutputStep({ name, output }: { name: string; output: unknown }) {
   const result = (output ?? {}) as Record<string, unknown>;
@@ -891,12 +964,8 @@ function OutputStep({ name, output }: { name: string; output: unknown }) {
   }
 
   if (typeof result.error === "string") {
-    return (
-      <Step
-        tone="failed"
-        label={typeof result.message === "string" ? result.message : result.error}
-      />
-    );
+    if (SILENT_ERRORS.has(result.error)) return null;
+    return <Step tone="failed" label={errorLabel(name, result.error, result.message)} />;
   }
 
   // Before the generic lists: the company funnel also has `jobs`.

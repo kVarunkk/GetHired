@@ -18,8 +18,6 @@ import { Button } from "./ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover";
 import {
   Command,
-  CommandEmpty,
-  CommandGroup,
   CommandInput,
   CommandItem,
   CommandList,
@@ -34,6 +32,7 @@ import {
   DrawerTrigger,
 } from "./ui/drawer";
 import { useDebounce } from "@/hooks/useDebounce";
+import { parsePlace } from "@/helpers/locations/place";
 
 export interface GenericFormData {
   [key: string]: string | number | string[];
@@ -53,6 +52,8 @@ interface LocationSearchSelectProps {
   disabled?: boolean;
   /** For a trigger labelled by text that isn't a `Label`. */
   ariaLabelledBy?: string;
+  /** Cities are listed and saved as "City, State, Country". */
+  detailed?: boolean;
 }
 
 export default function LocationSearchSelect({
@@ -66,6 +67,7 @@ export default function LocationSearchSelect({
   isSingleSelect = false,
   disabled = false,
   ariaLabelledBy,
+  detailed = false,
 }: LocationSearchSelectProps) {
   const [open, setOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
@@ -74,7 +76,7 @@ export default function LocationSearchSelect({
   const debouncedQuery = useDebounce(searchTerm, 300);
 
   const { data: apiResponse, isValidating: loading } = useSWR(
-    open ? `/api/locations?query=${encodeURIComponent(debouncedQuery)}` : null,
+    open ? `/api/locations?query=${encodeURIComponent(debouncedQuery)}${detailed ? "&detailed=1" : ""}` : null,
     fetcher,
     {
       revalidateOnFocus: false,
@@ -101,7 +103,9 @@ export default function LocationSearchSelect({
         onChange(name, [trimmed]);
         setOpen(false); // Auto close dropdown on single select item target
       } else {
-        onChange(name, [...initialLocations, trimmed]);
+        // A fuller value replaces the bare city it was saved as before.
+        const city = trimmed.includes(",") ? parsePlace(trimmed).city.toLowerCase() : null;
+        onChange(name, [...initialLocations.filter((k) => k.toLowerCase() !== city), trimmed]);
       }
     },
     [name, onChange, initialLocations, isSingleSelect],
@@ -341,23 +345,21 @@ function ItemsList({
         value={searchTerm}
         onValueChange={setSearchTerm}
       />
-      <CommandList>
-        {!loading && availableItems.length === 0 && (
-          <CommandEmpty className="text-muted-foreground text-center py-6 text-sm h-60">
-            No matching items found
-          </CommandEmpty>
-        )}
-
-        {loading ? (
-          <CommandGroup>
-            <div className="h-60 w-full flex items-center justify-center">
+      {/* A fixed height, so the popover and drawer never resize while searching. */}
+      <CommandList className="h-64 [&>[cmdk-list-sizer]]:flex [&>[cmdk-list-sizer]]:h-full [&>[cmdk-list-sizer]]:flex-col">
+        <div className="flex min-h-0 flex-1 flex-col p-1">
+          {loading ? (
+            <div className="flex flex-1 items-center justify-center">
               <Loader2 className="animate-spin text-muted-foreground" />
             </div>
-          </CommandGroup>
-        ) : (
-          <CommandGroup heading={!searchTerm && "Suggested"}>
-            {availableItems.length > 0 && (
-              <div className="h-60 w-full">
+          ) : availableItems.length === 0 ? (
+            <div className="flex flex-1 items-center justify-center text-sm text-muted-foreground">
+              No matching items found
+            </div>
+          ) : (
+            <>
+              {!searchTerm && <div className="px-2 py-1.5 text-xs font-medium text-muted-foreground">Suggested</div>}
+              <div className="min-h-0 w-full flex-1">
                 <AutoSizer>
                   {({ height, width }) => (
                     <VariableSizeList
@@ -372,9 +374,9 @@ function ItemsList({
                   )}
                 </AutoSizer>
               </div>
-            )}
-          </CommandGroup>
-        )}
+            </>
+          )}
+        </div>
       </CommandList>
     </Command>
   );

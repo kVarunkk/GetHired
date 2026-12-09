@@ -2,6 +2,8 @@ import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { RELEVANCE_TIMEOUT_MS } from "@/helpers/jobs/relevance-jobs-queue";
 import { reportError } from "@/helpers/posthog/report-error";
 import { updateUserEmbedding } from "@/helpers/user/update-user-embedding";
+import { hasFreeSearch } from "@/helpers/ai/free-search";
+import { TAICredits } from "@/utils/types";
 
 export type ProfileRefreshResult =
   | { queued: true }
@@ -35,7 +37,21 @@ export async function queueProfileRefresh(userId: string): Promise<ProfileRefres
 }
 
 /** What happened to the matches after a profile change. */
-export type ProfileRefreshOutcome = "queued" | "deferred" | "not_onboarded" | "not_refreshed";
+export type ProfileRefreshOutcome = "queued" | "deferred" | "not_onboarded" | "not_refreshed" | "no_credits";
+
+/** Whether the queued run will skip the search (processUserRelevance). False when it can't tell. */
+async function lacksCredits(userId: string) {
+  try {
+    const supabase = createServiceRoleClient();
+    const { data, error } = await supabase.from("user_info").select("ai_credits").eq("user_id", userId).maybeSingle();
+    if (error) throw error;
+    if (!data || (data.ai_credits ?? 0) >= TAICredits.AI_SMART_SEARCH) return false;
+    return !(await hasFreeSearch(supabase, userId));
+  } catch (error) {
+    reportError("[profile refresh] couldn't check the credits", error);
+    return false;
+  }
+}
 
 /**
  * Call after anything the embedding reads changes: the matching preferences or
@@ -50,7 +66,8 @@ export async function refreshProfileAfterChange(userId: string): Promise<Profile
   let outcome: ProfileRefreshOutcome = "not_refreshed";
   try {
     const refresh = await queueProfileRefresh(userId);
-    if (refresh.queued) return "queued";
+    // Without credits the run still re-embeds, but keeps the old matches.
+    if (refresh.queued) return (await lacksCredits(userId)) ? "no_credits" : "queued";
     if (refresh.reason !== "deferred") return "not_onboarded";
     outcome = "deferred";
   } catch (error) {
@@ -71,6 +88,8 @@ export function profileRefreshMessage(outcome: ProfileRefreshOutcome) {
       return "Matches are already being generated. They'll be generated again with this change once that run finishes, in a few minutes.";
     case "not_onboarded":
       return "No matches yet: personalised matches start once the user finishes onboarding, so offer to finish it.";
+    case "no_credits":
+      return `Saved, but matches won't be rebuilt: that needs ${TAICredits.AI_SMART_SEARCH} AI credits. The current ones are from before this change. The user can top up at /dashboard/buy-credits.`;
     case "not_refreshed":
       return "Matches weren't refreshed. The user can regenerate them from the jobs page.";
   }

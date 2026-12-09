@@ -27,7 +27,7 @@ export async function GET() {
       .from("user_info")
       .select("user_id")
       .eq("filled", true)
-      .gte("ai_credits", TAICredits.AI_SEARCH_ASK_AI_RESUME)
+      .gte("ai_credits", TAICredits.AI_SMART_SEARCH)
       .or(
         `created_at.lt.${threeDaysAgoISO},and(created_at.gte.${threeDaysAgoISO},relevant_jobs_update_status.eq.failed)`,
       );
