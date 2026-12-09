@@ -419,6 +419,12 @@ describe("middleware: bulk import routes", () => {
   });
 });
 
+describe("middleware: location resolver", () => {
+  it("lets the pg_cron call through without a session (the route checks its own secret)", async () => {
+    expect(passesThrough(await updateSession(request("/api/updates/jobs/resolve-locations")))).toBe(true);
+  });
+});
+
 describe("middleware: candidate pool routes", () => {
   it("lets the candidate embeddings worker through without a session (it checks its own secret)", async () => {
     expect(passesThrough(await updateSession(request("/api/worker/candidate-embeddings")))).toBe(true);
