@@ -4,7 +4,9 @@ import { reportError } from "@/helpers/posthog/report-error";
 import { hasFreeSearch } from "@/helpers/ai/free-search";
 import { canonicalizeLocations } from "@/helpers/locations/aliases";
 import { locationMatchingEnabled } from "@/helpers/jobs/location-feed";
-import { suggestFeedChanges, type FeedSuggestion } from "@/helpers/jobs/feed-suggestions";
+import { suggestFeedChanges, type FeedSuggestion, type SuggestionTrace } from "@/helpers/jobs/feed-suggestions";
+import { eventCaptureServer } from "@/helpers/posthog/EventCaptureServer";
+import { PostHogEvent } from "@/utils/types";
 import { THIN_FEED_JOBS, type FeedAdvice } from "@/helpers/jobs/feed-advice-view";
 import { refreshProfileAfterChange, type ProfileRefreshOutcome } from "@/helpers/user/queue-profile-refresh";
 
@@ -21,11 +23,29 @@ const admin = () => createServiceRoleClient() as unknown as SupabaseClient;
 export async function saveFeedAdvice(userId: string, matchCount: number): Promise<FeedSuggestion[]> {
   try {
     let suggestions: FeedSuggestion[] = [];
+    let trace: SuggestionTrace | null = null;
+    let failure: string | null = null;
+    const thin = matchCount < THIN_FEED_JOBS;
+    const enabled = locationMatchingEnabled();
     // Suggestions are tried with the location search, so they need it switched on.
-    if (matchCount < THIN_FEED_JOBS && locationMatchingEnabled()) {
-      suggestions = await suggestFeedChanges(admin(), userId).catch((error) => {
+    if (thin && enabled) {
+      suggestions = await suggestFeedChanges(admin(), userId, (t) => (trace = t)).catch((error) => {
+        failure = error instanceof Error ? error.message : String(error);
         reportError("[feed advice] couldn't work out suggestions", error);
         return [];
+      });
+    }
+    // Why a thin feed got the advice it did, or none: an empty list alone can't say.
+    if (thin) {
+      await eventCaptureServer({
+        event: PostHogEvent.FeedAdviceComputed,
+        distinctId: userId,
+        properties: {
+          match_count: matchCount,
+          reason: !enabled ? "location_matching_off" : failure ? "failed" : (trace as SuggestionTrace | null)?.outcome ?? "unknown",
+          failure,
+          ...(trace as SuggestionTrace | null),
+        },
       });
     }
     const { error } = await admin()

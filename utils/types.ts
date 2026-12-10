@@ -357,6 +357,8 @@ export enum PostHogEvent {
   AgentLocationNoResults = "agent_location_no_results",
   AgentSearchWidened = "agent_search_widened",
 
+  FeedAdviceComputed = "feed_advice_computed",
+
   McpToolCall = "mcp_tool_call",
 
   // Applicant onboarding (OB-REQ-090). Captured through captureOnboardingEvent only.
