@@ -24,6 +24,7 @@ import JobAlertClickTracker from "@/components/job-alerts/JobAlertClickTracker";
 import { loadJobAlertFeedState } from "@/helpers/job-alerts/page-state";
 import { loadFeedAdvice } from "@/helpers/jobs/feed-advice";
 import { hasFreeSearch } from "@/helpers/ai/free-search";
+import { loadFeedStatus } from "@/helpers/jobs/feed-status";
 
 export async function generateMetadata({
   searchParams,
@@ -190,13 +191,7 @@ export default async function JobsPage({
     ? await Promise.all([
         loadFeedAdvice(supabase, user!.id),
         hasFreeSearch(supabase, user!.id),
-        // Read with the jobs, so the page knows the run's state before the client's cache does.
-        supabase
-          .from("user_info")
-          .select("relevant_jobs_update_status, relevance_started_at, updated_at")
-          .eq("user_id", user!.id)
-          .maybeSingle()
-          .then(({ data }) => data),
+        loadFeedStatus(supabase, user!.id),
       ])
     : [null, false, null];
 
