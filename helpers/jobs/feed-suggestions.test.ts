@@ -114,3 +114,30 @@ describe("suggestFeedChanges", () => {
     expect(await suggestFeedChanges(client({}, { ...PROFILE, embedding_new: null }), "u1")).toEqual([]);
   });
 });
+
+describe("suggestFeedChanges trace", () => {
+  it("reports what each change found, read and kept, and why a profile got nothing", async () => {
+    const traces: unknown[] = [];
+    vi.mocked(generateText).mockRejectedValue(new Error("down"));
+    const supabase = client({ "stored|Fulltime": ids("a", 3), "stored|Fulltime,Intern": [...ids("a", 3), ...ids("weak", 6), "ok1"] });
+
+    const suggestions = await suggestFeedChanges(supabase, "u1", (t) => traces.push(t));
+
+    expect(suggestions).toEqual([]);
+    expect(traces).toEqual([
+      expect.objectContaining({
+        outcome: "done",
+        currentCount: 3,
+        rolesProposed: 0,
+        tried: expect.arrayContaining([{ kind: "job_type", value: "Intern", found: 7, read: 7, kept: 1 }]),
+        suggested: [],
+      }),
+    ]);
+  });
+
+  it("reports a profile with no embedding", async () => {
+    const traces: { outcome: string }[] = [];
+    await suggestFeedChanges(client({}, { ...PROFILE, embedding_new: null }), "u1", (t) => traces.push(t));
+    expect(traces[0].outcome).toBe("no_embedding");
+  });
+});

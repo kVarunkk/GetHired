@@ -41,6 +41,8 @@ import { TAICredits, type TResumeRowContent } from "@/utils/types";
 import { agentTelemetry } from "../telemetry";
 import { profileUpdateNote } from "./profile-update-note";
 import { pastedByUser } from "./request-intent";
+import { unsaidResumeWords } from "./resume-claims";
+import type { ChecksResumeText } from "../unconfirmed-suggestions";
 import {
   AgentToolContext,
   compactJob,
@@ -505,21 +507,31 @@ export function createResumeTools(ctx: AgentToolContext) {
         }),
     }),
 
-    updateResume: tool({
-      description:
-        "Edit one of the user's resumes with a list of operations. Read it with getResumeContent first, and pass the revision and ids from there. An unknown id fails the whole call. Free; the user must approve.",
-      inputSchema: z.object({
-        resumeId: uuidInput("resume"),
-        expectedRevision: z.number().int().positive().describe("The revision from getResumeContent."),
-        operations: z.array(ResumeOperationSchema).min(1).max(RESUME_MAX_OPERATIONS),
-      }),
-      execute: (input) =>
-        withToolErrors(ctx, "updateResume", async () => {
-          const saved = await updateResume(supabase, ctx.user, input, { surface: ctx.surface });
-          if (!saved.ok) return saveFailure(saved);
-          return { resumeId: input.resumeId, revision: saved.revision, url: `/resume/${input.resumeId}` };
+    updateResume: Object.assign(
+      tool({
+        description:
+          "Edit one of the user's resumes with a list of operations. Read it with getResumeContent first, and pass the revision and ids from there. An unknown id fails the whole call. Free; the user must approve.",
+        inputSchema: z.object({
+          resumeId: uuidInput("resume"),
+          expectedRevision: z.number().int().positive().describe("The revision from getResumeContent."),
+          operations: z.array(ResumeOperationSchema).min(1).max(RESUME_MAX_OPERATIONS),
         }),
-    }),
+        execute: (input) =>
+          withToolErrors(ctx, "updateResume", async () => {
+            const saved = await updateResume(supabase, ctx.user, input, { surface: ctx.surface });
+            if (!saved.ok) return saveFailure(saved);
+            return { resumeId: input.resumeId, revision: saved.revision, url: `/resume/${input.resumeId}` };
+          }),
+      }),
+      {
+        /** The words of a call's new text that the user never typed or picked in this chat. */
+        unsaidResumeWordsIn: (input: unknown) => {
+          const operations = (input as { operations?: unknown } | undefined)?.operations;
+          if (ctx.userText === undefined || !Array.isArray(operations)) return [];
+          return unsaidResumeWords(operations, `${ctx.userText}\n${ctx.cardAnswers ?? ""}`);
+        },
+      } satisfies ChecksResumeText,
+    ),
 
     duplicateResume: tool({
       description:

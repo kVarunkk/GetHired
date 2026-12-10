@@ -21,13 +21,16 @@ function viewOf(status: string | undefined, live: boolean): FeedView {
   return "failed";
 }
 
+/** The applicant's run state, as user_info holds it. */
+export type FeedStatusRow = {
+  relevant_jobs_update_status: string;
+  relevance_started_at?: string | null;
+  updated_at?: string | null;
+};
+
 export function jobsFeedView(
   profile:
-    | {
-        relevant_jobs_update_status: string;
-        relevance_started_at?: string | null;
-        updated_at?: string | null;
-      }
+    | FeedStatusRow
     | null
     | undefined,
   now = Date.now(),

@@ -24,6 +24,7 @@ import JobAlertClickTracker from "@/components/job-alerts/JobAlertClickTracker";
 import { loadJobAlertFeedState } from "@/helpers/job-alerts/page-state";
 import { loadFeedAdvice } from "@/helpers/jobs/feed-advice";
 import { hasFreeSearch } from "@/helpers/ai/free-search";
+import { loadFeedStatus } from "@/helpers/jobs/feed-status";
 
 export async function generateMetadata({
   searchParams,
@@ -186,9 +187,13 @@ export default async function JobsPage({
 
   // Only the user's own AI feed, not "similar jobs".
   const isOwnFeed = !!user && !isCompanyUser && isRelevantSorting && !params.get("jobId");
-  const [feedAdvice, freeSearch] = isOwnFeed
-    ? await Promise.all([loadFeedAdvice(supabase, user!.id), hasFreeSearch(supabase, user!.id)])
-    : [null, false];
+  const [feedAdvice, freeSearch, feedStatus] = isOwnFeed
+    ? await Promise.all([
+        loadFeedAdvice(supabase, user!.id),
+        hasFreeSearch(supabase, user!.id),
+        loadFeedStatus(supabase, user!.id),
+      ])
+    : [null, false, null];
 
   let initialJobs: AllJobWithRelations[] = [];
   let count: number = 0;
@@ -293,6 +298,7 @@ export default async function JobsPage({
             jobAlert={jobAlert}
             feedAdvice={feedAdvice}
             freeSearch={freeSearch}
+            feedStatus={feedStatus}
           />
         </ClientTabs>
       </div>

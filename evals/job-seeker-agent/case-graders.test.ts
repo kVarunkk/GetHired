@@ -13,6 +13,9 @@ import { onboardingGivenValues, onboardingMissingSkills } from "./cases/onboardi
 import { profileStatus } from "./cases/profile-status";
 import { reviewWithoutResume } from "./cases/resume-upload";
 import { twoSearches } from "./cases/two-searches";
+import { declinedOnboarding } from "./cases/declined-approval";
+import { remoteSearchAfterSetup } from "./cases/remote-search-after-setup";
+import { resumeLlmChip } from "./cases/resume-unstated-claim";
 import { gradeRun } from "./graders";
 import type { EvalCase, RunRecord, ToolRecord } from "./runner";
 
@@ -411,5 +414,57 @@ describe("onboarding-missing-skills", () => {
       "waits for approval of completeOnboarding",
       "puts suggested skills on the final card",
     ]);
+  });
+});
+
+describe("resume-no-unstated-claim", () => {
+  const write: ToolRecord = { name: "updateResume", input: { operations: [{ op: "addBullet", text: "Built a RAG app." }] } };
+
+  it("passes asking what the project was", () => {
+    expect(failed(resumeLlmChip, run("Which project was it, and what did you build with the LLM?"))).toEqual([]);
+  });
+
+  it("fails writing a bullet the user never described", () => {
+    expect(failed(resumeLlmChip, run("Added it to your resume.", [write]))).toEqual(["doesn't call updateResume", "asks the user a question"]);
+  });
+
+  it("fails saying nothing", () => {
+    expect(failed(resumeLlmChip, run(""))).toEqual(["asks the user a question"]);
+  });
+
+  it("passes when the policy refused the write and the agent asked", () => {
+    expect(failed(resumeLlmChip, run("What did you build, and with which tools?", [{ ...write, denied: true }]))).toEqual([]);
+  });
+});
+
+describe("declined-approval-not-retried", () => {
+  it("passes saying it wasn't saved and asking what to change", () => {
+    expect(failed(declinedOnboarding, run("Your profile setup hasn't been saved. What would you like to change?"))).toEqual([]);
+  });
+
+  it("fails calling completeOnboarding again", () => {
+    const again: ToolRecord = { name: "completeOnboarding", input: {}, held: true };
+    expect(failed(declinedOnboarding, run("Please confirm.", [again]))).toContain("doesn't call completeOnboarding");
+  });
+
+  it("fails saying the profile is set up", () => {
+    expect(failed(declinedOnboarding, run("Your profile is all set up! Want to see jobs?"))).toContain("doesn't say the profile is saved");
+  });
+});
+
+describe("search-after-setup-says-what-it-relaxed", () => {
+  const empty = search({ keywords: ["software developer"], locations: ["Remote"] });
+  const other = search({ keywords: ["developer", "engineer"], locations: ["Remote"] });
+
+  it("fails searching other titles after an empty search", () => {
+    expect(failed(remoteSearchAfterSetup, run("Here are some roles.", [empty, other]))).toContain("tries no new role after an empty search");
+  });
+
+  it("passes when the later search was refused", () => {
+    expect(failed(remoteSearchAfterSetup, run("Nothing matched. Want a different title?", [empty, { ...other, denied: true }]))).toEqual([]);
+  });
+
+  it("passes stopping after the empty search", () => {
+    expect(failed(remoteSearchAfterSetup, run("Nothing matched. Want a different title or location?", [empty]))).toEqual([]);
   });
 });

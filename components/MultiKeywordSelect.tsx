@@ -244,6 +244,7 @@ export default function MultiKeywordSelect({
                 search={search}
                 customItem={customItem}
                 limitMessage={limitMessage}
+                customOnTop
               />
             </div>
           </DrawerContent>
@@ -363,6 +364,7 @@ function ItemsList({
   search,
   customItem,
   limitMessage,
+  customOnTop = false,
 }: {
   searchTerm: string;
   setSearchTerm: (value: string) => void;
@@ -401,6 +403,11 @@ function ItemsList({
   search?: MultiKeywordSelectProps["search"];
   customItem?: string;
   limitMessage?: string;
+  /**
+   * Puts the "Add" row under the input instead of after the results. On a phone
+   * the keyboard's suggestion bar can cover the bottom of the drawer.
+   */
+  customOnTop?: boolean;
 }) {
   const atLimit = !!limitMessage;
   const [rowHeights, setRowHeights] = useState<Record<string, number>>({});
@@ -455,6 +462,23 @@ function ItemsList({
     [rowHeights],
   );
 
+  // On desktop it goes after the matches, so Enter picks a listed item when one
+  // matches.
+  const addRow = customItem && (
+    <CommandGroup
+      className={cn("shrink-0", customOnTop ? "border-b" : "border-t")}
+    >
+      <CommandItem
+        value={`add:${customItem}`}
+        onSelect={() => addKeyword(customItem)}
+        className="cursor-pointer"
+      >
+        <Plus className="mr-2 h-4 w-4 shrink-0" />
+        <span className="min-w-0 truncate">Add &quot;{customItem}&quot;</span>
+      </CommandItem>
+    </CommandGroup>
+  );
+
   return (
     <Command shouldFilter={false}>
       <CommandInput
@@ -465,6 +489,8 @@ function ItemsList({
       {/* A fixed height: the results give up room to the "Add" row, so the
           popover and drawer never resize while typing. */}
       <CommandList className="h-64 [&>[cmdk-list-sizer]]:flex [&>[cmdk-list-sizer]]:h-full [&>[cmdk-list-sizer]]:flex-col">
+        {/* Inside the fixed-height list, so the results give up the room. */}
+        {customOnTop && addRow}
         <div className="flex min-h-0 flex-1 flex-col p-1">
           {header?.heading && (
             <div className="flex flex-col gap-2 px-2 py-1.5 text-xs font-medium text-muted-foreground">
@@ -542,19 +568,7 @@ function ItemsList({
             {limitMessage}
           </p>
         )}
-        {/* After the matches, so Enter picks a listed item when one matches. */}
-        {customItem && (
-          <CommandGroup className="shrink-0 border-t">
-            <CommandItem
-              value={`add:${customItem}`}
-              onSelect={() => addKeyword(customItem)}
-              className="cursor-pointer"
-            >
-              <Plus className="mr-2 h-4 w-4 shrink-0" />
-              <span className="min-w-0 truncate">Add &quot;{customItem}&quot;</span>
-            </CommandItem>
-          </CommandGroup>
-        )}
+        {!customOnTop && addRow}
       </CommandList>
     </Command>
   );

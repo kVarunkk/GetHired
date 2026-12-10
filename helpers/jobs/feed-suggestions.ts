@@ -41,6 +41,24 @@ export type FeedSuggestion =
 
 type Profile = EmbeddedProfile & { embedding_new: string | null };
 
+/**
+ * Why a user got the suggestions they did, or none. Reported to PostHog by the
+ * caller, because an empty list reads the same whether nothing would help or a
+ * step failed.
+ */
+export type SuggestionTrace = {
+  outcome: "no_embedding" | "no_candidate" | "done";
+  /** Jobs the feed's own search finds for the profile as it is. */
+  currentCount: number;
+  /** Countries searched; none means remote only. */
+  countries: number;
+  /** Titles the model proposed. */
+  rolesProposed: number;
+  /** Each change tried: new jobs the search found, how many the AI read, how many it kept. */
+  tried: { kind: "job_type" | "role"; value: string; found: number; read: number; kept: number; failed?: boolean }[];
+  suggested: FeedSuggestion["kind"][];
+};
+
 /** Titles a person with these skills could apply to today. The search decides which are worth it. */
 async function relatedRoles(profile: Profile): Promise<string[]> {
   try {
@@ -63,7 +81,22 @@ Use short, common titles as written in job posts (2 or 3 words), without seniori
   }
 }
 
-export async function suggestFeedChanges(supabase: SupabaseClient, userId: string): Promise<FeedSuggestion[]> {
+export async function suggestFeedChanges(
+  supabase: SupabaseClient,
+  userId: string,
+  onTrace?: (trace: SuggestionTrace) => void,
+): Promise<FeedSuggestion[]> {
+  const trace: SuggestionTrace = { outcome: "done", currentCount: 0, countries: 0, rolesProposed: 0, tried: [], suggested: [] };
+  try {
+    const suggestions = await suggest(supabase, userId, trace);
+    trace.suggested = suggestions.map((suggestion) => suggestion.kind);
+    return suggestions;
+  } finally {
+    onTrace?.(trace);
+  }
+}
+
+async function suggest(supabase: SupabaseClient, userId: string, trace: SuggestionTrace): Promise<FeedSuggestion[]> {
   const [{ data: row, error }, { data: resume, error: resumeError }] = await Promise.all([
     supabase.from("user_info").select(`${PROFILE_EMBEDDING_COLUMNS}, embedding_new`).eq("user_id", userId).single(),
     supabase.from("resumes").select("content").eq("user_id", userId).eq("is_primary", true).maybeSingle(),
@@ -71,14 +104,21 @@ export async function suggestFeedChanges(supabase: SupabaseClient, userId: strin
   if (error) throw error;
   if (resumeError) throw resumeError;
   const profile = row as unknown as Profile;
-  if (!profile.embedding_new) return [];
+  if (!profile.embedding_new) {
+    trace.outcome = "no_embedding";
+    return [];
+  }
   const db = supabase as never;
   const candidate = await loadCandidate(db, userId);
-  if (!candidate) return [];
+  if (!candidate) {
+    trace.outcome = "no_candidate";
+    return [];
+  }
 
   const near = await expandUserPlaces(profile.preferred_locations ?? []);
   // The whole of each country: a thin feed has already widened that far.
   const countries = [...new Set([...near.countryCodes, ...near.cityCountryCodes])];
+  trace.countries = countries.length;
   const years = profile.experience_years;
   const types: string[] = profile.job_type ?? [];
 
@@ -102,7 +142,13 @@ export async function suggestFeedChanges(supabase: SupabaseClient, userId: strin
   };
 
   /** The new jobs the AI would show someone who made the change. */
-  const matching = async (ids: string[], change: { desired_roles?: string[]; job_type?: string[] }) => {
+  const matching = async (
+    ids: string[],
+    change: { desired_roles?: string[]; job_type?: string[] },
+    label: { kind: "job_type" | "role"; value: string },
+  ) => {
+    const entry = { ...label, found: ids.length, read: 0, kept: 0 };
+    trace.tried.push(entry);
     if (ids.length < MIN_GAIN) return [];
     try {
       const { data, error: jobsError } = await supabase
@@ -112,9 +158,13 @@ export async function suggestFeedChanges(supabase: SupabaseClient, userId: strin
       if (jobsError) throw jobsError;
       const jobs = ((data ?? []) as AllJobWithRelations[]).filter((job) => !OPEN_APPLICATION.test(job.job_name ?? ""));
       const changed = { ...candidate, preferences: { ...candidate.preferences, ...change } };
-      return await jobsTheRerankKeeps(db, changed as typeof candidate, jobs);
+      entry.read = jobs.length;
+      const kept = await jobsTheRerankKeeps(db, changed as typeof candidate, jobs);
+      entry.kept = kept.length;
+      return kept;
     } catch (checkError) {
       // An unchecked change is not suggested.
+      Object.assign(entry, { failed: true });
       reportError("[feed suggestions] couldn't check a change", checkError);
       return [];
     }
@@ -122,6 +172,7 @@ export async function suggestFeedChanges(supabase: SupabaseClient, userId: strin
 
   const suggestions: FeedSuggestion[] = [];
   const current = new Set(await search(profile.embedding_new, types));
+  trace.currentCount = current.size;
   const added = (ids: string[], known: Set<string>) => ids.filter((id) => !known.has(id));
 
   // Internships only for people starting out.
@@ -130,11 +181,12 @@ export async function suggestFeedChanges(supabase: SupabaseClient, userId: strin
     : [];
   for (const type of missingTypes) {
     const found = added(await search(profile.embedding_new, [...types, type]), current);
-    const jobIds = await matching(found, { job_type: [...types, type] });
+    const jobIds = await matching(found, { job_type: [...types, type] }, { kind: "job_type", value: type });
     if (jobIds.length >= MIN_GAIN) suggestions.push({ kind: "job_type", value: type, jobIds });
   }
 
   const titles = await relatedRoles(profile);
+  trace.rolesProposed = titles.length;
   if (titles.length) {
     const searchAs = async (roles: string[]) => {
       const text = profileEmbeddingText({ ...profile, desired_roles: roles }, resume?.content);
@@ -148,7 +200,7 @@ export async function suggestFeedChanges(supabase: SupabaseClient, userId: strin
       titles.map(async (value) => ({
         kind: "role" as const,
         value,
-        jobIds: await matching(added(await searchAs([...roles, value]), known), { desired_roles: [...roles, value] }),
+        jobIds: await matching(added(await searchAs([...roles, value]), known), { desired_roles: [...roles, value] }, { kind: "role", value }),
       })),
     );
     suggestions.push(

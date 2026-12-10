@@ -58,10 +58,31 @@ async function selectIn<T>(db: SupabaseClient, table: string, columns: string, c
   return out;
 }
 
-async function countryCodes(db: SupabaseClient): Promise<Set<string>> {
+/**
+ * The countries `location_coords` knows, of those the readings name. A country
+ * row is not enough: where a big city has the country's name ("mexico" is
+ * Mexico City), the import keeps the city and leaves the country without a
+ * row. So a code counts if any row has it. Those are looked up one by one:
+ * few, and a code with rows stops at the first.
+ */
+export async function countryCodes(db: SupabaseClient, readings: Iterable<Reading>): Promise<Set<string>> {
   const { data, error } = await db.from("location_coords").select("country_code").eq("kind", "country");
   if (error) throw error;
-  return new Set((data ?? []).map((row: { country_code: string }) => row.country_code));
+  const known = new Set((data ?? []).map((row: { country_code: string }) => row.country_code));
+  const named = new Set(
+    [...readings]
+      .flatMap((r) => [...r.offices.map((o) => o.country ?? ""), ...r.remoteCountries])
+      .map((code) => code.toUpperCase())
+      .filter((code) => /^[A-Z]{2}$/.test(code) && code !== "ZZ" && !known.has(code)),
+  );
+  await Promise.all(
+    [...named].map(async (code) => {
+      const { data: rows, error: rowError } = await db.from("location_coords").select("country_code").eq("country_code", code).limit(1);
+      if (rowError) throw rowError;
+      if (rows?.length) known.add(code);
+    }),
+  );
+  return known;
 }
 
 /** Every state and province name, by "country.admin1". Read in pages: there are more than 1,000. */
@@ -113,7 +134,7 @@ export async function checkReadings(db: SupabaseClient, readings: Map<string, Re
   const namesRegion = [...readings.values()].some((r) => r.offices.some((o) => o.region));
   const [cities, countries, regions] = await Promise.all([
     selectIn<CityRow & { kind: string }>(db, "location_coords", "name, kind, country_code, admin1, population, geoname_id", "name", names),
-    countryCodes(db),
+    countryCodes(db, readings.values()),
     namesRegion ? regionNames(db) : new Map<string, string>(),
   ]);
   const cityRows = cities.filter((row) => row.kind === "city");

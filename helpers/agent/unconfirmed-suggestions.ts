@@ -66,3 +66,6 @@ export function unsaidSkills(skills: readonly string[], said: string) {
 
 /** Carried by a tool that saves skills: those in a call that aren't the user's. */
 export type ChecksSkills = { unsaidSkillsIn: (input: unknown) => string[] };
+
+/** Carried by a tool that writes resume text: the words of a call that the user never wrote. */
+export type ChecksResumeText = { unsaidResumeWordsIn: (input: unknown) => string[] };

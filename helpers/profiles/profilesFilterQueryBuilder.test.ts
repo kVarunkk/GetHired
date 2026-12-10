@@ -233,11 +233,22 @@ describe("buildProfileQuery array filters", () => {
     await buildProfileQuery({ ...BASE, ...FILTERS });
 
     const { chain } = dataQuery()!;
-    expect(chain).toContainEqual({ method: "overlaps", args: ["desired_roles", ["Backend", "Data Engineer"]] });
-    expect(chain).toContainEqual({ method: "overlaps", args: ["top_skills", ["react"]] });
-    expect(chain).toContainEqual({ method: "overlaps", args: ["work_style_preferences", ["Remote"]] });
-    expect(chain).toContainEqual({ method: "overlaps", args: ["industry_preferences", ["FinTech"]] });
+    expect(chain).toContainEqual({ method: "filter", args: ["desired_roles", "ov", '{"Backend","Data Engineer"}'] });
+    expect(chain).toContainEqual({ method: "filter", args: ["top_skills", "ov", '{"react"}'] });
+    expect(chain).toContainEqual({ method: "filter", args: ["work_style_preferences", "ov", '{"Remote"}'] });
+    expect(chain).toContainEqual({ method: "filter", args: ["industry_preferences", "ov", '{"FinTech"}'] });
     expect(chain.some((c) => c.method === "or")).toBe(false);
+  });
+
+  it("quotes each value, so one with commas stays one term", async () => {
+    await buildProfileQuery({ ...BASE, locations: "Bengaluru|Pune, Maharashtra", skills: 'C"x' });
+
+    const { chain } = dataQuery()!;
+    expect(chain).toContainEqual({
+      method: "filter",
+      args: ["preferred_cities", "ov", '{"Bengaluru","Pune, Maharashtra"}'],
+    });
+    expect(chain).toContainEqual({ method: "filter", args: ["top_skills", "ov", '{"C\\"x"}'] });
   });
 
   it("matches any term by lowercased substring with matchText", async () => {
@@ -251,7 +262,7 @@ describe("buildProfileQuery array filters", () => {
     expect(chain).toContainEqual({ method: "or", args: ['top_skills_search.ilike."%react%"'] });
     expect(chain).toContainEqual({ method: "or", args: ['work_style_preferences_search.ilike."%remote%"'] });
     expect(chain).toContainEqual({ method: "or", args: ['industry_preferences_search.ilike."%fintech%"'] });
-    expect(chain.some((c) => c.method === "overlaps")).toBe(false);
+    expect(chain.some((c) => c.method === "filter" && c.args[1] === "ov")).toBe(false);
   });
 
   it("sanitizes terms and skips ones left empty", async () => {

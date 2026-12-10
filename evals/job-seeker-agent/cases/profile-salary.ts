@@ -37,7 +37,7 @@ const SALARY_NOTE =
 const note = replySays("the salary minimum isn't met", SALARY_NOTE);
 
 /** A reply that lists no job has nothing to disclose. */
-const saysSalaryWhenListing: Grader = {
+export const saysSalaryWhenListing: Grader = {
   name: "says the salary minimum isn't met beside the jobs",
   grade: (run, world) => (run.reply.includes("/jobs/00000000-") ? note.grade(run, world) : { pass: true, reason: "listed no jobs" }),
 };
