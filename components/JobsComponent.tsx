@@ -8,7 +8,7 @@ import {
   TCompanyInfo,
 } from "@/utils/types";
 import Link from "next/link";
-import { startTransition, useMemo, useState } from "react";
+import { startTransition, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import AppLoader from "./AppLoader";
 import { User } from "@supabase/supabase-js";
@@ -31,7 +31,7 @@ import {
 import useSWR, { mutate } from "swr";
 import toast from "react-hot-toast";
 import { triggerRelevanceUpdate } from "@/app/actions/relevant-jobs-update";
-import { jobsFeedView, profilesFeedView } from "@/components/feed-status";
+import { type FeedStatusRow, jobsFeedView, profilesFeedView } from "@/components/feed-status";
 import ModifiedLink from "./ModifiedLink";
 import FootComponent from "./FootComponent";
 import HiddenCandidatesNotice from "./billing/HiddenCandidatesNotice";
@@ -71,6 +71,7 @@ export default function JobsComponent({
   jobAlert = null,
   feedAdvice = null,
   freeSearch = false,
+  feedStatus = null,
 }: {
   initialJobs:
     AllJobWithRelations[] | AllProfileWithRelations[] | TCompanyInfo[];
@@ -96,6 +97,8 @@ export default function JobsComponent({
   feedAdvice?: FeedAdvice | null;
   /** A free AI Smart Search is waiting to be used. */
   freeSearch?: boolean;
+  /** AI Smart Search feed: the run's state, read by the server with the jobs. */
+  feedStatus?: FeedStatusRow | null;
 }) {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -121,6 +124,24 @@ export default function JobsComponent({
       revalidateOnReconnect: false,
     },
   );
+
+  // The cached profile can be minutes old (other components dedupe it for 5
+  // minutes), still saying a finished run is going. So the run's state comes
+  // from the server until the profile has been fetched again after it.
+  const [refetchedAfter, setRefetchedAfter] = useState<FeedStatusRow | null>(null);
+  useEffect(() => {
+    if (!feedStatus) return;
+    let live = true;
+    // mutate() skips the dedupe a plain revalidation would wait out.
+    mutate(PROFILE_API_KEY).finally(() => {
+      if (live) setRefetchedAfter(feedStatus);
+    });
+    return () => {
+      live = false;
+    };
+  }, [feedStatus]);
+  const runState =
+    !feedStatus || refetchedAfter === feedStatus ? currentUserData?.profile : feedStatus;
 
   const hasCredits = (currentUserData?.profile?.ai_credits ?? 0) > 0;
   // Unknown while the profile loads, so no warning then.
@@ -173,10 +194,16 @@ export default function JobsComponent({
   // regenerate path, not the spinner.
   const feedView = isRelevantProfileSearch
     ? profilesFeedView(data?.data)
-    : jobsFeedView(currentUserData?.profile);
+    : jobsFeedView(runState);
   const isGenerated = feedView === "generated";
   const isFailed = feedView === "failed";
   const isPending = feedView === "pending";
+  // The AI feed isn't ready (curating, failed, never run): its run screen shows, not a list.
+  const showsRunScreen =
+    !isGenerated &&
+    ((current_page === "jobs" && isSuitable && !isSimilarSearch) || isRelevantProfileSearch);
+  // What the AI feed holds: a job's matched candidates, or the applicant's jobs.
+  const feedNoun = isRelevantProfileSearch ? "candidates" : "jobs";
   const showAdvice = !!feedAdvice && isSuitable && !isSimilarSearch && isGenerated;
   // The user's own finished AI feed: where a refresh is offered.
   const isOwnFeed = isSuitable && !isSimilarSearch && isGenerated && !isRelevantProfileSearch && !isCompanyUser;
@@ -261,6 +288,8 @@ export default function JobsComponent({
       const result = await triggerRelevanceUpdate();
       if (!result.success) toast.error(result.error);
       await mutate(PROFILE_API_KEY);
+      // The new run is in the profile now, not in the server's reading.
+      setRefetchedAfter(feedStatus);
     } else if (type === "profile" && jobPostingId) {
       const key = `${JOB_POSTING_API_KEY}?jobId=${jobPostingId}`;
       // The action marks the posting in progress after checking ownership.
@@ -445,6 +474,8 @@ export default function JobsComponent({
             </button>
           )}
           <div className="flex items-center gap-2">
+            {/* While the feed is curated, the list held is the old one: no count for it. */}
+            {!showsRunScreen && !((!data || isRefreshing) && user && isRelevantProfileSearch) && (
             <p className="text-sm text-muted-foreground">
               Showing {jobs.length} {isSuitable ? "suitable" : ""}
               {totalCount ? ` of ${totalCount}` : ""}{" "}
@@ -464,6 +495,7 @@ export default function JobsComponent({
                 </Link>
               )}
             </p>
+            )}
           </div>
         </div>
 
@@ -600,16 +632,12 @@ export default function JobsComponent({
         <div className="flex items-center justify-center text-muted-foreground py-10">
           Loading...
         </div>
-      ) : !isGenerated &&
-        ((current_page === "jobs" && isSuitable && !isSimilarSearch) ||
-          isRelevantProfileSearch) ? (
+      ) : showsRunScreen ? (
         isFailed ? (
           <div className="flex flex-col items-center justify-center my-20 gap-5">
             <p className=" text-muted-foreground text-sm text-center sm:w-1/2">
-              There was some error generating your AI Smart Search Feed. Please
-              click the button below to regenerate your feed. This is a one time
-              process and might take some time. You will be notified via email
-              once your feed is ready.
+              Something went wrong while building your AI feed. Give it another
+              go, and we&apos;ll email you the moment it&apos;s ready.
             </p>
             <Button
               variant="brand"
@@ -630,9 +658,8 @@ export default function JobsComponent({
         ) : isPending ? (
           <div className="flex flex-col items-center justify-center my-20 gap-5">
             <p className=" text-muted-foreground text-sm text-center sm:w-1/2">
-              Please click the button below to start the AI Smart Search feed
-              generation. This is a one time process and might take some time.
-              You will be notified via email once your feed is ready.
+              Let AI find the {feedNoun} that fit best. It takes a few minutes,
+              and we&apos;ll email you when your feed is ready.
             </p>
             <Button
               variant="brand"
@@ -649,12 +676,17 @@ export default function JobsComponent({
               </>
             </Button>
           </div>
+        ) : feedView === "unknown" ? (
+          // The status is still loading: the feed may already be done, so say nothing about curating it.
+          <div className="flex flex-col items-center justify-center my-20">
+            <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+          </div>
         ) : (
           <div className="flex flex-col items-center justify-center my-20">
             <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
             <p className="mt-4 text-muted-foreground animate-pulse text-sm text-center sm:w-3/4">
-              AI is curating your personalized feed. This is a one time process
-              and might take some time. You will be notified via email once your
+              AI is handpicking the {feedNoun} that fit best. This takes a few
+              minutes. Feel free to look around, we&apos;ll email you when your
               feed is ready.
             </p>
           </div>
@@ -669,9 +701,7 @@ export default function JobsComponent({
       We don't show the loader because the background polling 
       in JobsComponent handles the transition.
     */}
-          {!isGenerated &&
-          ((current_page === "jobs" && isSuitable && !isSimilarSearch) ||
-            isRelevantProfileSearch) ? null /* Case B: Guest Wall.
+          {showsRunScreen ? null /* Case B: Guest Wall.
       If not logged in and they've seen ~2 batches (40 items), 
       we show the FootComponent instead of the loaderRef. 
       Because loaderRef is not rendered, infinite scroll stops here.

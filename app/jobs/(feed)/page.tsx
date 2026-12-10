@@ -186,9 +186,19 @@ export default async function JobsPage({
 
   // Only the user's own AI feed, not "similar jobs".
   const isOwnFeed = !!user && !isCompanyUser && isRelevantSorting && !params.get("jobId");
-  const [feedAdvice, freeSearch] = isOwnFeed
-    ? await Promise.all([loadFeedAdvice(supabase, user!.id), hasFreeSearch(supabase, user!.id)])
-    : [null, false];
+  const [feedAdvice, freeSearch, feedStatus] = isOwnFeed
+    ? await Promise.all([
+        loadFeedAdvice(supabase, user!.id),
+        hasFreeSearch(supabase, user!.id),
+        // Read with the jobs, so the page knows the run's state before the client's cache does.
+        supabase
+          .from("user_info")
+          .select("relevant_jobs_update_status, relevance_started_at, updated_at")
+          .eq("user_id", user!.id)
+          .maybeSingle()
+          .then(({ data }) => data),
+      ])
+    : [null, false, null];
 
   let initialJobs: AllJobWithRelations[] = [];
   let count: number = 0;
@@ -293,6 +303,7 @@ export default async function JobsPage({
             jobAlert={jobAlert}
             feedAdvice={feedAdvice}
             freeSearch={freeSearch}
+            feedStatus={feedStatus}
           />
         </ClientTabs>
       </div>
